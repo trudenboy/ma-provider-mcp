@@ -18,7 +18,10 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock
 
-from provider.origins import compute_origin_allowlist, is_origin_allowed_for_request
+from provider.origins import (
+    compute_origin_allowlist,
+    is_origin_allowed_for_request,
+)
 
 
 def test_public_names_exist() -> None:

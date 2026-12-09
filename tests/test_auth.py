@@ -15,7 +15,10 @@ from provider.auth import (
     MASTokenVerifier,
     request_identity_holds,
 )
-from provider.token_identity import TokenIdentity, TokenIdentityRegistry
+from provider.token_identity import (
+    TokenIdentity,
+    TokenIdentityRegistry,
+)
 
 
 def _make_jwt(payload: dict[str, object]) -> str:

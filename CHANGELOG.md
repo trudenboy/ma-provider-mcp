@@ -5,17 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.9] - 2026-10-27
+## [2.2.9] - 2026-12-09
+
+### Added
+- Shipped provider translations (`provider/translations/*.json`) for Dutch,
+  German, Hungarian, Russian, Serbian, Slovak, Spanish, Chinese, and
+  Portuguese so localization stays intact in the Music Assistant Community
+  Catalog.
+- Added Community Catalog CI workflow (`.github/workflows/catalog.yml`) to
+  verify manifest, dependencies, and server loading against `nightly`.
+- Added policy support for `players/cmd/skip`, `player_queues/add_to_playlist`,
+  multi-channel speaker management commands, `players/remove_unavailable`,
+  `players/merge`, and `players/unlink_protocol`.
+- Allowed tokens restricted to music sources to browse live sources and
+  Discover (`recommendations://`) folders.
 
 ### Changed
-- Failures that were previously ignored silently are now written to the
-  debug log: MCP token authentication and token-id lookups for tools and
-  resources, JSON-schema generation for command parameters, and tag lookups
-  for tools, resources and prompts, setup-flow and config-entry reads used
-  by the command policy, session-token checks in the connect wizard, and the
-  recent-log-error count. Behaviour is unchanged; the debug log
-  now explains why a request was treated as unauthenticated or a parameter
-  fell back to a generic schema.
+- Aligned `provider/` and tests with upstream `music-assistant/server@dev`
+  for the Community Catalog move: updated manifest metadata (`provides:
+  ["assistant"]`, community description, documentation link to
+  [trudenboy.github.io/ma-provider-mcp](https://trudenboy.github.io/ma-provider-mcp/)),
+  extended tool call timeout by `MAX_POWER_ON_WAIT`, updated queue safety check
+  to `last_locked_index`, and updated player resources for MA 2.11 player
+  linking and live sources.
+- Narrowed broad exception handlers and annotated intentional `BLE001` catches
+  in line with upstream server standards.
+
+### Security
+- Enforced `protocol_id` authorization against the caller's allowed players and
+  resolved legacy player IDs before authorization checks.
+- Required `CONTROL_PLAYERS` capability for `party/listen_in`,
+  `music_quiz/listen_in`, `sendspin/pair_web_player`, and related session
+  commands.
 
 ## [2.2.6] - 2026-10-26
 

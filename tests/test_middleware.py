@@ -9,7 +9,11 @@ from fastmcp.exceptions import McpError, ToolError
 
 from provider.capabilities import Capability
 from provider.middleware import TagFilterMiddleware
-from provider.policy import PolicyMode, PolicyProfile, policy_snapshot
+from provider.policy import (
+    PolicyMode,
+    PolicyProfile,
+    policy_snapshot,
+)
 from provider.server import build_tag_lookup
 
 
