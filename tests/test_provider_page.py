@@ -15,9 +15,10 @@ from music_assistant_models.provider import ProviderManifest
 
 from music_assistant.controllers.webserver.helpers.auth_middleware import user_auth_context
 from music_assistant.helpers.menu_actions import read_page
+from provider import provider as provider_module
 from provider.provider import MCPServerProvider
 
-MANIFEST_PATH = Path(__file__).resolve().parent.parent / "provider" / "manifest.json"
+MANIFEST_PATH = Path(provider_module.__file__).resolve().parent / "manifest.json"
 
 
 def _make_provider(*, minted: str = "tok_live_123") -> tuple[MCPServerProvider, MagicMock]:
