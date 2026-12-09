@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.10] - 2026-12-09
+
+### Added
+- Declared `page` in `provider/manifest.json` (`MCP Connect Wizard`,
+  `scope: providers.read`, `icon: mdi-connection`) and implemented
+  `MCPServerProvider.handle_page_request(request, path)` so the Connect Wizard
+  runs natively via Music Assistant 2.11 Provider Pages under **Extras** over
+  HTTP, HTTPS, and Home Assistant Ingress without needing `open_url`,
+  bootstrap exchange, or separate login.
+
+### Fixed
+- Pointed `provider/manifest.json` `documentation` URL to
+  [trudenboy.github.io/ma-provider-mcp](https://trudenboy.github.io/ma-provider-mcp/).
+- Added safe in-memory fallback for `sessionStorage` and `history.replaceState`
+  in the Connect Wizard UI so it works cleanly inside Music Assistant's
+  opaque-origin Provider Page sandbox.
+
 ## [2.2.9] - 2026-12-09
 
 ### Added

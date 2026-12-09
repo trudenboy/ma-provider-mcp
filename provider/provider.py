@@ -19,6 +19,7 @@ from music_assistant.models.plugin import PluginProvider
 from .constants import is_hot_swappable_key
 
 if TYPE_CHECKING:
+    from aiohttp import web
     from music_assistant_models.config_entries import (
         ConfigActionResult,
         ConfigEntry,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     )
 
     from .commands import ProviderCommandSet
+    from .connect import WizardContext
     from .server import MCPServerRuntime
 
 
@@ -83,6 +85,12 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                 )
             return ConfigActionResult(open_url=url)
         return await super().handle_config_action(action)
+
+    async def handle_page_request(self, request: web.Request, path: str) -> web.StreamResponse:
+        """Serve the Connect Wizard via Music Assistant's sandboxed Provider Pages."""
+        from .connect import handle_connect_page_request  # noqa: PLC0415
+
+        return await handle_connect_page_request(self._build_wizard_context(), request, path)
 
     async def handle_async_init(self) -> None:
         """Build policy runtime, register commands, then mount MCP atomically."""
@@ -183,6 +191,39 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             with suppress(BaseException):
                 await runtime.stop()
             raise
+
+    def _build_wizard_context(self) -> WizardContext:
+        """Build a Connect Wizard context backed by the active runtime when running."""
+        from .connect import WizardContext  # noqa: PLC0415
+        from .constants import (  # noqa: PLC0415
+            CONF_MOUNT_PATH,
+            CONF_TRUST_FORWARDED_PROTO,
+            DEFAULT_MOUNT_PATH,
+        )
+
+        mount_path = str(self.get_config_value(CONF_MOUNT_PATH, DEFAULT_MOUNT_PATH))
+        runtime = self._runtime
+        identity_binder = None
+        if runtime is not None:
+            token_identities = getattr(runtime, "_token_identities", None)
+            if token_identities is not None:
+                identity_binder = lambda bearer, user_id, token_id: token_identities.bind(  # noqa: E731
+                    bearer, user_id=user_id, token_id=token_id
+                )
+
+        def _default_profile() -> str:
+            if runtime is not None:
+                return str(runtime.policy_resolver.resolve(None).profile.value)
+            return str(self._resolve_command_policy(None).profile.value)
+
+        return WizardContext(
+            mass=self.mass,
+            mount_path=mount_path,
+            default_profile_provider=_default_profile,
+            origin_check=lambda _request: True,
+            trust_forwarded_proto=bool(self.get_config_value(CONF_TRUST_FORWARDED_PROTO, False)),
+            identity_binder=identity_binder,
+        )
 
     def _resolve_command_policy(self, bearer_token: str | None) -> Any:
         """Resolve through the currently attached runtime for every handler call."""

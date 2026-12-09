@@ -9,6 +9,12 @@ reviewed configuration methods and share-URLs for supported MCP clients.
 from __future__ import annotations
 
 from .actions import handle_open_connect_action
+from .handlers import WizardContext, handle_connect_page_request
 from .mount import mount_connect_wizard
 
-__all__ = ["handle_open_connect_action", "mount_connect_wizard"]
+__all__ = [
+    "WizardContext",
+    "handle_connect_page_request",
+    "handle_open_connect_action",
+    "mount_connect_wizard",
+]

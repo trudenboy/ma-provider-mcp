@@ -11,7 +11,12 @@
     "[Model Context Protocol](https://modelcontextprotocol.io/)"
   ],
   "requirements": ["fastmcp==4.1.3"],
-  "documentation": "https://music-assistant.io/plugins/fastmcp-server/",
+  "documentation": "https://trudenboy.github.io/ma-provider-mcp/",
+  "page": {
+    "label": "MCP Connect Wizard",
+    "scope": "providers.read",
+    "icon": "mdi-connection"
+  },
   "multi_instance": false,
   "builtin": false
 }
