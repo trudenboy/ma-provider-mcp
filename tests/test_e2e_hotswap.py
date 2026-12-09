@@ -12,7 +12,10 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import McpError
 
 from provider.capabilities import Capability
-from provider.constants import CONF_DEFAULT_POLICY, CONF_REQUIRE_AUTH
+from provider.constants import (
+    CONF_DEFAULT_POLICY,
+    CONF_REQUIRE_AUTH,
+)
 from provider.policy_config import policy_mode_key
 from provider.resources import register_resources
 from provider.server import MCPServerRuntime

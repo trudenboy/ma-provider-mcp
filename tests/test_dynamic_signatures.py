@@ -12,7 +12,10 @@ import pytest
 from fastmcp.server.auth import AccessToken
 from music_assistant_models.media_items import Track  # noqa: TC002
 
-from provider.dynamic_signatures import UnsupportedSignatureError, compile_signature
+from provider.dynamic_signatures import (
+    UnsupportedSignatureError,
+    compile_signature,
+)
 from provider.execution import DynamicAPIAdapter
 from provider.policy import PolicyProfile, policy_snapshot
 from provider.token_identity import TokenIdentity

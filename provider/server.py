@@ -133,18 +133,21 @@ class MCPServerRuntime:
         if self._unmount is not None:
             try:
                 await self._unmount()
+            # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
             except Exception:
                 self._logger.exception("Failed to unregister MCP route")
             self._unmount = None
         if getattr(self, "_unmount_well_known", None) is not None:
             try:
                 self._unmount_well_known()  # type: ignore[misc, unused-ignore]
+            # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
             except Exception:
                 self._logger.exception("Failed to unregister well-known route")
             self._unmount_well_known = None
         if getattr(self, "_unmount_connect", None) is not None:
             try:
                 self._unmount_connect()  # type: ignore[misc, unused-ignore]
+            # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
             except Exception:
                 self._logger.exception("Failed to unregister Connect Wizard route")
             self._unmount_connect = None
@@ -291,7 +294,8 @@ class MCPServerRuntime:
                     bearer, user_id=user_id, token_id=token_id
                 ),
             )
-        except Exception:
+        # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
+        except Exception:  # noqa: BLE001 - Connect Wizard mount failure must not block MCP startup
             self._logger.warning("Connect Wizard: mount failed", exc_info=True)
 
         self._logger.debug(
@@ -400,8 +404,8 @@ async def _tag_lookup(mcp: Any, kind: str, key: str) -> set[str] | None:
             obj = await mcp.get_prompt(key)
         else:  # pragma: no cover - kind is Literal-typed at the caller
             return None
-    except Exception as err:
-        LOGGER.debug("Could not resolve MCP %s %r for tag lookup: %s", kind, key, err)
+    # ma-allow: MA002 any lookup failure hides the component
+    except Exception:  # noqa: BLE001 - any lookup failure hides the component
         return None
     if obj is None:
         return None

@@ -23,7 +23,10 @@ from provider.commands import ProviderCommandSet, authorization
 from provider.commands import debug as debug_commands
 from provider.commands import queue as queue_commands
 from provider.commands import registry as command_registry
-from provider.commands.authorization import authorize_extension, scope_allowed
+from provider.commands.authorization import (
+    authorize_extension,
+    scope_allowed,
+)
 from provider.constants import (
     CONF_DEFAULT_POLICY,
     CONF_MANUAL_TOKEN_IDS,
@@ -42,8 +45,17 @@ from provider.models import (
     RemoveFromQueueResult,
     RouteList,
 )
-from provider.policy import PolicyMode, PolicyProfile, PolicySnapshot, policy_snapshot
-from provider.policy_config import policy_mode_key, policy_token_suffix, token_policy_key
+from provider.policy import (
+    PolicyMode,
+    PolicyProfile,
+    PolicySnapshot,
+    policy_snapshot,
+)
+from provider.policy_config import (
+    policy_mode_key,
+    policy_token_suffix,
+    token_policy_key,
+)
 from provider.token_identity import TokenIdentity
 
 if TYPE_CHECKING:
@@ -74,6 +86,7 @@ class CommandRegistry:
         self.handlers: dict[str, Callable[..., Any]] = {}
         self.command_handlers: dict[str, APICommandHandler] = {}
         self.webserver: Any = None
+        self.players = SimpleNamespace(resolve_player_id=lambda player_id: player_id)
         self.translations = SimpleNamespace(get_translation=MagicMock(return_value=None))
         self.options: dict[str, dict[str, Any]] = {}
         self.removed: list[str] = []

@@ -9,8 +9,16 @@ import pytest
 
 from provider.auth import LOOKUP_FAILURE_CLIENT_ID, MASTokenVerifier
 from provider.capabilities import Capability
-from provider.policy import PolicyMode, PolicyProfile, PolicyResolver, PolicySelection
-from provider.token_identity import AuthenticatedPolicyResolver, TokenIdentityRegistry
+from provider.policy import (
+    PolicyMode,
+    PolicyProfile,
+    PolicyResolver,
+    PolicySelection,
+)
+from provider.token_identity import (
+    AuthenticatedPolicyResolver,
+    TokenIdentityRegistry,
+)
 
 
 def test_registry_retains_only_bounded_sha256_fingerprints() -> None:

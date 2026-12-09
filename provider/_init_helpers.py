@@ -110,7 +110,7 @@ async def _dispatch_open_connect(
         )
 
         current_user = get_current_user()
-    except Exception:
+    except Exception:  # noqa: BLE001 - best-effort current user lookup for external URL detection
         LOGGER.debug("Connect Wizard: get_current_user lookup failed", exc_info=True)
         current_user = None
 

@@ -28,9 +28,16 @@ import pytest
 
 from provider.capabilities import Capability
 from provider.commands import ProviderCommandSet
-from provider.constants import CONF_DEFAULT_POLICY, CONF_POLICY_TOKEN_SUFFIXES
+from provider.constants import (
+    CONF_DEFAULT_POLICY,
+    CONF_POLICY_TOKEN_SUFFIXES,
+)
 from provider.policy import PolicyProfile, policy_snapshot
-from provider.policy_config import policy_mode_key, policy_token_suffix, token_policy_key
+from provider.policy_config import (
+    policy_mode_key,
+    policy_token_suffix,
+    token_policy_key,
+)
 
 
 # Install the stub BEFORE the ``provider.provider`` import below. ``setdefault``
@@ -241,7 +248,10 @@ async def test_runtime_replacement_preserves_raw_event_buffer_override(
     provider._commands = commands
     rebuilt = MagicMock()
     rebuilt.start = AsyncMock()
-    monkeypatch.setattr("provider.server.MCPServerRuntime", MagicMock(return_value=rebuilt))
+    monkeypatch.setattr(
+        "provider.server.MCPServerRuntime",
+        MagicMock(return_value=rebuilt),
+    )
 
     await provider.update_config(new_config, changed_keys={"values/mount_path"})
 

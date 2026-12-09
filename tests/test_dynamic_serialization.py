@@ -13,7 +13,11 @@ from uuid import UUID
 from music_assistant_models.media_items import MediaItemMetadata, ProviderMapping
 from music_assistant_models.media_items import Track as MATrack
 
-from provider.dynamic_serialization import bounded_json_value, fit_json_envelope, json_value
+from provider.dynamic_serialization import (
+    bounded_json_value,
+    fit_json_envelope,
+    json_value,
+)
 
 
 @dataclass(frozen=True)

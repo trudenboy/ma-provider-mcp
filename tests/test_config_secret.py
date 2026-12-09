@@ -11,7 +11,10 @@ from fastmcp.exceptions import ToolError
 from music_assistant_models.config_entries import ConfigEntry
 from music_assistant_models.enums import ConfigEntryType
 
-from provider.config_io.secret_handler import gate_secret_writes, is_secret_key
+from provider.config_io.secret_handler import (
+    gate_secret_writes,
+    is_secret_key,
+)
 
 
 def _entries() -> dict[str, ConfigEntry]:

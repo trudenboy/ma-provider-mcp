@@ -7,7 +7,11 @@ from unittest.mock import MagicMock
 from provider.capabilities import Capability
 from provider.commands import ProviderCommandSet
 from provider.constants import CONF_DEFAULT_POLICY
-from provider.policy import PolicyProfile, PolicySnapshot, policy_snapshot
+from provider.policy import (
+    PolicyProfile,
+    PolicySnapshot,
+    policy_snapshot,
+)
 from provider.policy_config import policy_mode_key
 
 
