@@ -101,5 +101,8 @@
   },
   "manifest": {
     "description": "The extended, community maintained MCP server, with its own token policies, a connect wizard for AI clients and the full Music Assistant command catalog."
+  },
+  "page": {
+    "label": "MCP Connect Wizard"
   }
 }

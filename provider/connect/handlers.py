@@ -222,6 +222,30 @@ def make_serve_page(_ctx: WizardContext) -> Callable[[web.Request], Any]:
     return handler
 
 
+def _build_info_payload(ctx: WizardContext) -> dict[str, Any]:
+    """Build the wizard metadata payload shared by legacy routes and Provider Pages."""
+    base_url = str(ctx.mass.webserver.base_url or "").rstrip("/")
+    mount = "/" + ctx.mount_path.strip("/")
+    loopback = _loopback_url(base_url) + mount
+    advertised = (base_url + mount) if base_url else loopback
+    well_known = "/.well-known/oauth-protected-resource" + mount
+
+    try:
+        profile = str(ctx.default_profile_provider())
+    except AttributeError, RuntimeError, TypeError, ValueError:
+        LOGGER.warning("Connect Wizard: default policy provider failed")
+        profile = "Safe queries"
+
+    return {
+        "mount_path": ctx.mount_path,
+        "mcp_url_loopback": loopback,
+        "mcp_url_advertised": advertised,
+        "default_policy": {"profile": profile},
+        "clients": clients_to_json(),
+        "well_known_url": well_known,
+    }
+
+
 def make_info(ctx: WizardContext) -> Callable[[web.Request], Any]:
     """Build the ``GET /connect/info`` handler — returns the meta JSON."""
 
@@ -230,27 +254,8 @@ def make_info(ctx: WizardContext) -> Callable[[web.Request], Any]:
         if guard is not None:
             return guard
 
-        base_url = str(ctx.mass.webserver.base_url or "").rstrip("/")
-        mount = "/" + ctx.mount_path.strip("/")
-        loopback = _loopback_url(base_url) + mount
-        advertised = (base_url + mount) if base_url else loopback
-        well_known = "/.well-known/oauth-protected-resource" + mount
-
-        try:
-            profile = str(ctx.default_profile_provider())
-        except AttributeError, RuntimeError, TypeError, ValueError:
-            LOGGER.warning("Connect Wizard: default policy provider failed")
-            profile = "Safe queries"
-
         return web.json_response(
-            {
-                "mount_path": ctx.mount_path,
-                "mcp_url_loopback": loopback,
-                "mcp_url_advertised": advertised,
-                "default_policy": {"profile": profile},
-                "clients": clients_to_json(),
-                "well_known_url": well_known,
-            },
+            _build_info_payload(ctx),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -379,6 +384,52 @@ def make_login(ctx: WizardContext) -> Callable[[web.Request], Any]:
     return handler
 
 
+async def _mint_client_token_for_user(
+    ctx: WizardContext, user: Any, client_id: str
+) -> web.Response:
+    """Validate client, enforce non-guest role, deduplicate, and mint one long-lived token."""
+    spec = lookup_client(client_id)
+    if spec is None:
+        return web.json_response({"error": f"unknown client {client_id!r}"}, status=400)
+
+    if user is None or not getattr(user, "enabled", True):
+        return web.json_response({"error": "session invalid"}, status=401)
+
+    # MA enforces this rule only in its auth/token/create command, not in the
+    # internal create_token used below, so the wizard has to apply it itself.
+    if getattr(user, "role", None) == UserRole.GUEST:
+        return web.json_response(
+            {"error": "Long-lived tokens cannot be created for guest accounts"}, status=403
+        )
+
+    new_name = f"MCP — {spec.label}"
+
+    # Server-side dedup: revoke any existing tokens with this exact
+    # client-token name for the session user before minting, so a stale
+    # `MCP — <Client>` row from any prior wizard session is reclaimed.
+    # Abort when listing or revoking fails: minting anyway would leave
+    # two long-lived credentials for the same client.
+    existing = await list_user_tokens(ctx.mass, user)
+    if existing is None:
+        return web.json_response({"error": "token dedup failed"}, status=500)
+    for tok in existing:
+        if tok.name == new_name and not await revoke_token_by_id(ctx.mass, user, tok.token_id):
+            return web.json_response({"error": "token dedup failed"}, status=500)
+
+    try:
+        token = await ctx.mass.webserver.auth.create_token(
+            user=user,
+            name=new_name,
+            is_long_lived=True,
+        )
+    except Exception:
+        LOGGER.exception("Connect Wizard: per-client token mint failed")
+        return web.json_response({"error": "mint failed"}, status=500)
+
+    await _bind_request_identity(ctx, token, user)
+    return web.json_response({"token": token})
+
+
 def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
     """Build the ``POST /connect/token`` handler — mint per-client long-lived token."""
 
@@ -393,8 +444,7 @@ def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
         if not session_token or not client_id:
             return web.json_response({"error": "missing fields"}, status=400)
 
-        spec = lookup_client(client_id)
-        if spec is None:
+        if lookup_client(client_id) is None:
             return web.json_response({"error": f"unknown client {client_id!r}"}, status=400)
 
         try:
@@ -403,44 +453,66 @@ def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
             LOGGER.exception("Connect Wizard: session verify raised")
             return web.json_response({"error": "session invalid"}, status=401)
 
-        if user is None or not getattr(user, "enabled", True):
-            return web.json_response({"error": "session invalid"}, status=401)
-
-        # MA enforces this rule only in its auth/token/create command, not in the
-        # internal create_token used below, so the wizard has to apply it itself.
-        if getattr(user, "role", None) == UserRole.GUEST:
-            return web.json_response(
-                {"error": "Long-lived tokens cannot be created for guest accounts"}, status=403
-            )
-
-        new_name = f"MCP — {spec.label}"
-
-        # Server-side dedup: revoke any existing tokens with this exact
-        # client-token name for the session user before minting, so a stale
-        # `MCP — <Client>` row from any prior wizard session is reclaimed.
-        # Abort when listing or revoking fails: minting anyway would leave
-        # two long-lived credentials for the same client.
-        existing = await list_user_tokens(ctx.mass, user)
-        if existing is None:
-            return web.json_response({"error": "token dedup failed"}, status=500)
-        for tok in existing:
-            if tok.name == new_name and not await revoke_token_by_id(ctx.mass, user, tok.token_id):
-                return web.json_response({"error": "token dedup failed"}, status=500)
-
-        try:
-            token = await ctx.mass.webserver.auth.create_token(
-                user=user,
-                name=new_name,
-                is_long_lived=True,
-            )
-        except Exception:
-            LOGGER.exception("Connect Wizard: per-client token mint failed")
-            return web.json_response({"error": "mint failed"}, status=500)
-
-        await _bind_request_identity(ctx, token, user)
-        return web.json_response({"token": token})
+        return await _mint_client_token_for_user(ctx, user, client_id)
 
     return handler
+
+
+async def handle_connect_page_request(
+    ctx: WizardContext, request: web.Request, path: str
+) -> web.StreamResponse:
+    """Serve the Connect Wizard through Music Assistant's sandboxed Provider Pages."""
+    from music_assistant.controllers.webserver.helpers.auth_middleware import (  # noqa: PLC0415
+        get_current_user,
+    )
+
+    subpath = path.strip("/")
+    if subpath in ("", "index.html"):
+        if request.method != "GET":
+            return web.Response(status=405, text="Method Not Allowed")
+        return web.Response(
+            body=HTML.encode("utf-8"),
+            content_type="text/html",
+            charset="utf-8",
+            headers={
+                # Provider Pages run in an opaque-origin sandbox (MA enforces
+                # `sandbox allow-scripts allow-forms allow-popups allow-modals`
+                # and `Access-Control-Allow-Origin: *`), so `connect-src` must
+                # allow http/https fetches back to the page's own address.
+                "Content-Security-Policy": (
+                    "default-src 'none'; "
+                    "script-src 'unsafe-inline'; "
+                    "style-src 'unsafe-inline'; "
+                    "connect-src http: https:; "
+                    "img-src data:; "
+                    "frame-ancestors 'none'"
+                ),
+            },
+        )
+
+    if subpath == "info":
+        if request.method != "GET":
+            return web.Response(status=405, text="Method Not Allowed")
+        user = get_current_user()
+        payload = _build_info_payload(ctx)
+        payload["authenticated"] = user is not None and bool(getattr(user, "enabled", True))
+        if user is not None:
+            payload["user"] = _public_user(user)
+        return web.json_response(payload, headers={"Cache-Control": "no-store"})
+
+    if subpath == "token":
+        if request.method != "POST":
+            return web.Response(status=405, text="Method Not Allowed")
+        user = get_current_user()
+        if user is None or not getattr(user, "enabled", True):
+            return web.json_response({"error": "session invalid"}, status=401)
+        body = await _read_json(request)
+        client_id = str(body.get("client_id") or "")
+        if not client_id:
+            return web.json_response({"error": "missing fields"}, status=400)
+        return await _mint_client_token_for_user(ctx, user, client_id)
+
+    return web.Response(status=404, text="Not Found")
 
 
 async def _bind_request_identity(ctx: WizardContext, bearer: object, user: Any) -> None:

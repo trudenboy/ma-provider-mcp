@@ -172,10 +172,26 @@ HTML: str = """<!doctype html>
 (function() {
   "use strict";
 
-  const SS = window.sessionStorage;
+  const SS = (() => {
+    try {
+      const storage = window.sessionStorage;
+      storage.setItem("__ma_wizard_probe__", "1");
+      storage.removeItem("__ma_wizard_probe__");
+      return storage;
+    } catch (_) {
+      const mem = new Map();
+      return {
+        getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+        setItem: (k, v) => { mem.set(k, String(v)); },
+        removeItem: (k) => { mem.delete(k); },
+      };
+    }
+  })();
+  const API_BASE = /\\/connect\\/?$/.test(window.location.pathname) ? "./connect" : ".";
   const $ = (id) => document.getElementById(id);
   const state = {
     info: null,
+    providerPage: false,
     sessionToken: null,
     selectedClientId: null,
     selectedMethodIds: {},
@@ -318,22 +334,29 @@ HTML: str = """<!doctype html>
   async function mintForSelected() {
     const c = findClient(state.selectedClientId);
     if (!c) return;
-    if (!state.sessionToken) {
+    if (!state.providerPage && !state.sessionToken) {
       showMsg("Session expired — sign in again.", "bad");
       $("wizard-panel").classList.add("hidden");
       $("login-panel").classList.remove("hidden");
       return;
     }
-    const { res, data } = await fetchJSON("./connect/token", {
+    const payload = state.providerPage
+      ? { client_id: c.id }
+      : { session_token: state.sessionToken, client_id: c.id };
+    const { res, data } = await fetchJSON(API_BASE + "/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_token: state.sessionToken, client_id: c.id }),
+      body: JSON.stringify(payload),
     });
     if (res.status === 401) {
       SS.removeItem("ma_session_token");
       SS.removeItem("ma_tokens");
       state.sessionToken = null;
       state.tokens = {};
+      if (state.providerPage) {
+        showMsg("Page session expired — reopen MCP Connect Wizard from Music Assistant.", "bad");
+        return;
+      }
       showMsg("Session expired — sign in again.", "bad");
       $("wizard-panel").classList.add("hidden");
       $("login-panel").classList.remove("hidden");
@@ -445,7 +468,7 @@ HTML: str = """<!doctype html>
       const fd = new FormData(ev.target);
       const username = fd.get("username");
       const password = fd.get("password");
-      const { res, data } = await fetchJSON("./connect/login", {
+      const { res, data } = await fetchJSON(API_BASE + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: username, password: password }),
@@ -488,9 +511,9 @@ HTML: str = """<!doctype html>
     const params = new URLSearchParams(window.location.hash.slice(1));
     state.setupCallback = parseSetupCallback(params.get("setup_callback"));
     const boot = params.get("bootstrap");
-    history.replaceState({}, "", window.location.pathname);
+    try { history.replaceState({}, "", window.location.pathname); } catch (_) { /* opaque origin */ }
     if (!boot) return false;
-    const { res, data } = await fetchJSON("./connect/exchange", {
+    const { res, data } = await fetchJSON(API_BASE + "/exchange", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bootstrap: boot }),
@@ -502,12 +525,13 @@ HTML: str = """<!doctype html>
   }
 
   async function loadInfo() {
-    const { res, data } = await fetchJSON("./connect/info");
+    const { res, data } = await fetchJSON(API_BASE + "/info");
     if (!res.ok || !data) {
       showMsg("Failed to load wizard info (HTTP " + res.status + ").", "bad");
       return false;
     }
     state.info = data;
+    state.providerPage = Boolean(data.authenticated);
     return true;
   }
 
@@ -519,7 +543,11 @@ HTML: str = """<!doctype html>
       return;
     }
     let signedIn = false;
-    if (await tryBootstrap()) {
+    if (state.providerPage) {
+      signedIn = true;
+      $("share-btn").classList.add("hidden");
+      $("download-btn").classList.add("hidden");
+    } else if (await tryBootstrap()) {
       signedIn = true;
     } else {
       const cached = SS.getItem("ma_session_token");
