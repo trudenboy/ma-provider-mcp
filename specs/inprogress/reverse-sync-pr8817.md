@@ -1,0 +1,9 @@
+# Reverse-sync: upstream PR #8817
+
+WIP=1
+
+Ported from music-assistant/server#8817 into `fastmcp_server`.
+
+## Summary
+
+_TODO: describe the change._
