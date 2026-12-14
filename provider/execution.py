@@ -180,6 +180,7 @@ class DynamicCatalogDiagnostics:
     registry_type: str = "missing"
     handlers_seen: int = 0
     handlers_visible: int = 0
+    excluded_handlers: tuple[str, ...] = ()
     incompatible_handlers: tuple[str, ...] = ()
     last_error: str | None = None
 
@@ -192,6 +193,7 @@ class _SnapshotDiagnostics:
     registry_type: str
     handlers_seen: int
     handlers_visible: int
+    excluded_handlers: tuple[str, ...]
     incompatible_handlers: tuple[str, ...]
     last_error: str | None
 
@@ -643,14 +645,19 @@ class DynamicAPIAdapter:
                 registry_type=capture.registry_type,
                 handlers_seen=0,
                 handlers_visible=0,
+                excluded_handlers=(),
                 incompatible_handlers=(),
                 last_error="mass.command_handlers is not a mapping",
             )
 
         entries: list[DynamicEntry] = []
+        excluded: list[str] = []
         incompatible: list[str] = []
         for command, handler in capture.items:
-            if not self._handler_is_discoverable(command, handler):
+            if self._handler_is_excluded(command, handler):
+                excluded.append(str(command))
+                continue
+            if not self._handler_is_compatible(handler):
                 incompatible.append(str(command))
                 continue
             scope = getattr(handler, "required_scope", None)
@@ -662,12 +669,14 @@ class DynamicAPIAdapter:
                 entries.append(self._compile_entry(command, handler, decision))
             except UnsupportedSignatureError:
                 incompatible.append(str(command))
+        excluded_handlers = tuple(sorted(excluded))
         incompatible_handlers = tuple(sorted(incompatible))
         diagnostics = _SnapshotDiagnostics(
             available=True,
             registry_type=capture.registry_type,
             handlers_seen=len(capture.items),
             handlers_visible=len(entries),
+            excluded_handlers=excluded_handlers,
             incompatible_handlers=incompatible_handlers,
             last_error=(
                 f"{len(incompatible)} incompatible handler(s) skipped" if incompatible else None
@@ -688,6 +697,7 @@ class DynamicAPIAdapter:
             registry_type=diagnostics.registry_type,
             handlers_seen=diagnostics.handlers_seen,
             handlers_visible=diagnostics.handlers_visible,
+            excluded_handlers=diagnostics.excluded_handlers,
             incompatible_handlers=diagnostics.incompatible_handlers,
             last_error=diagnostics.last_error,
         )
@@ -729,11 +739,24 @@ class DynamicAPIAdapter:
     @classmethod
     def _handler_is_discoverable(cls, command: str, handler: Any) -> bool:
         """Reject aliases, auth boundaries, and transport internals."""
+        return not cls._handler_is_excluded(command, handler) and cls._handler_is_compatible(
+            handler
+        )
+
+    @classmethod
+    def _handler_is_excluded(cls, command: str, handler: Any) -> bool:
+        """Return whether a handler is deliberately outside the dynamic catalog."""
         return bool(
-            not cls._command_is_denied(command)
-            and getattr(handler, "authenticated", True)
-            and not getattr(handler, "alias", False)
-            and callable(getattr(handler, "target", None))
+            cls._command_is_denied(command)
+            or not getattr(handler, "authenticated", True)
+            or getattr(handler, "alias", False)
+        )
+
+    @staticmethod
+    def _handler_is_compatible(handler: Any) -> bool:
+        """Return whether a handler carries the descriptor shape the catalog compiles."""
+        return bool(
+            callable(getattr(handler, "target", None))
             and isinstance(getattr(handler, "signature", None), inspect.Signature)
             and isinstance(getattr(handler, "type_hints", None), Mapping)
         )
