@@ -1044,6 +1044,7 @@ async def test_registry_validity_changes_fingerprint_and_base_diagnostics() -> N
         "registry_type": "dict",
         "handlers_seen": 0,
         "handlers_visible": 0,
+        "excluded_handlers": (),
         "incompatible_handlers": (),
         "last_error": None,
     }
@@ -1057,6 +1058,7 @@ async def test_registry_validity_changes_fingerprint_and_base_diagnostics() -> N
         "registry_type": "list",
         "handlers_seen": 0,
         "handlers_visible": 0,
+        "excluded_handlers": (),
         "incompatible_handlers": (),
         "last_error": "mass.command_handlers is not a mapping",
     }
@@ -1772,6 +1774,43 @@ async def test_registry_incompatibility_is_reported_without_breaking_catalog() -
     adapter.mass.command_handlers = []
     assert await adapter.visible_entries() == []
     assert adapter.diagnostics()["last_error"] == "mass.command_handlers is not a mapping"
+
+
+async def test_diagnostics_split_deliberate_exclusions_from_incompatible_handlers() -> None:
+    """Aliases and unauthenticated handlers are intentional exclusions, not failures."""
+
+    async def search(search_query: str) -> list[str]:
+        return [search_query]
+
+    async def variadic(*args: str) -> None:
+        del args
+
+    canonical = _handler("music/search", search)
+    alias = _handler("music/albums/get_album", search)
+    alias.alias = True
+    unauthenticated = _handler("time", search)
+    unauthenticated.authenticated = False
+    incompatible = _handler("music/variadic", variadic)
+
+    adapter = _real_adapter(canonical)
+    adapter.mass.command_handlers = {
+        handler.command: handler for handler in (canonical, alias, unauthenticated, incompatible)
+    }
+
+    assert [entry.name for entry in await adapter.visible_entries()] == ["ma_api:music/search"]
+    diagnostics = adapter.diagnostics()
+    assert diagnostics["excluded_handlers"] == ("music/albums/get_album", "time")
+    assert diagnostics["incompatible_handlers"] == ("music/variadic",)
+    assert diagnostics["last_error"] == "1 incompatible handler(s) skipped"
+
+    adapter.mass.command_handlers = {
+        handler.command: handler for handler in (canonical, alias, unauthenticated)
+    }
+    assert len(await adapter.visible_entries()) == 1
+    diagnostics = adapter.diagnostics()
+    assert diagnostics["excluded_handlers"] == ("music/albums/get_album", "time")
+    assert diagnostics["incompatible_handlers"] == ()
+    assert diagnostics["last_error"] is None
 
 
 @pytest.mark.parametrize(
