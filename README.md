@@ -63,9 +63,15 @@ MCP resource and prompt APIs.
 ### Quick connect (recommended)
 
 After enabling the plugin in MA settings, click **Open Connect Wizard**
-in the provider's config panel. Pick your AI client — the wizard mints a
-per-client token (`MCP — <Client>`, revocable individually under
-Profile → Long-lived access tokens) and shows the ready-to-paste snippet.
+in the provider's config panel. Provider setup first asks for an optional AI
+client preference, default policy and external URL; the wizard then opens with
+that client preselected. Pick your AI client — the wizard mints a per-client
+token (`MCP — <Client>`, revocable individually under Profile → Long-lived
+access tokens or from the wizard) and shows the ready-to-paste snippet plus a
+**Check connection** result for token and server readiness. Re-generating or
+revoking asks for confirmation. If the wizard stays open for 30 minutes, setup
+offers to reopen it, finish without a client yet or show manual setup
+instructions.
 When a client supports multiple connection methods, the simplest method is
 recommended first and alternate CLI, config-file, or guided UI methods remain
 in the same client card and reuse its token. Supports Claude Code, Cursor,
@@ -128,8 +134,10 @@ label, command, capability, effective mode, and controlled outcome. Bearers,
 fingerprints, submitted values, command arguments, unmasked secure configuration,
 and exception text are never included.
 
-The Connect Wizard shows only the selected default policy profile. It intentionally
-does not expose capability counts, mode lists, Custom matrices, or per-token overrides.
+The Connect Wizard shows the selected default policy profile, its description and
+the capabilities it allows or confirms. It intentionally does not expose Custom
+capability matrices or per-token overrides; those remain on the provider settings
+screen.
 
 ### Commands registered by other providers
 
