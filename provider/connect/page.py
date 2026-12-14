@@ -97,6 +97,7 @@ HTML: str = """<!doctype html>
     token is minted in MA so you can revoke any one client without affecting the others.</div>
 
   <div id="msg"></div>
+  <div id="signed-in" class="banner good hidden" style="margin-bottom:12px"></div>
   <div id="loading" class="panel">Loading…</div>
 
   <section id="login-panel" class="panel hidden">
@@ -217,6 +218,13 @@ HTML: str = """<!doctype html>
     div.className = "banner " + (kind === "bad" ? "bad" : "good");
     div.textContent = text;
     el.appendChild(div);
+  }
+
+  function showSignedIn(username) {
+    if (!username) return;
+    const el = $("signed-in");
+    el.textContent = "Signed in as " + username + ".";
+    el.classList.remove("hidden");
   }
 
   async function fetchJSON(url, opts) {
@@ -485,7 +493,7 @@ HTML: str = """<!doctype html>
       // session). Without this, a fresh username/password sign-in revealed the
       // wizard panel with an empty "Pick your AI client" list.
       showWizard();
-      showMsg("Signed in as " + (data.user && data.user.username || "user") + ".", "good");
+      showSignedIn(data.user && data.user.username);
     });
   }
 
@@ -521,6 +529,7 @@ HTML: str = """<!doctype html>
     if (!res.ok || !data || !data.session_token) return false;
     state.sessionToken = data.session_token;
     SS.setItem("ma_session_token", state.sessionToken);
+    showSignedIn(data.user && data.user.username);
     return true;
   }
 
@@ -545,6 +554,7 @@ HTML: str = """<!doctype html>
     let signedIn = false;
     if (state.providerPage) {
       signedIn = true;
+      showSignedIn(state.info.user && state.info.user.username);
       $("share-btn").classList.add("hidden");
       $("download-btn").classList.add("hidden");
     } else if (await tryBootstrap()) {

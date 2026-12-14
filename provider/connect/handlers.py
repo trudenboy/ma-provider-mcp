@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 from music_assistant_models.auth import UserRole
 
+from ..constants import WIZARD_SESSION_TOKEN_NAME  # noqa: TID252
 from ._revoke import list_user_tokens, revoke_token_by_id
 from .clients import clients_to_json, lookup_client
 from .page import HTML
@@ -300,7 +301,7 @@ def make_exchange(ctx: WizardContext) -> Callable[[web.Request], Any]:
         try:
             session = await ctx.mass.webserver.auth.create_token(
                 user=user,
-                name="MCP — wizard session",
+                name=WIZARD_SESSION_TOKEN_NAME,
                 is_long_lived=False,
             )
         except Exception:

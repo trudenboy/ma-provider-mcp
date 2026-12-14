@@ -65,6 +65,8 @@ async def test_handle_page_request_serves_wizard_html() -> None:
     assert "connect-src 'self'" not in csp
     body = getattr(resp, "body", b"")
     assert b"API_BASE" in body
+    assert b'id="signed-in"' in body
+    assert b"showSignedIn" in body
 
 
 async def test_handle_page_request_info_returns_authenticated_user() -> None:

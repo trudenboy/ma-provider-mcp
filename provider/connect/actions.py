@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
+from ..constants import WIZARD_BOOTSTRAP_TOKEN_NAME, WIZARD_SESSION_TOKEN_NAME  # noqa: TID252
 from ._revoke import list_user_tokens, revoke_token_by_id
 
 if TYPE_CHECKING:
@@ -16,7 +17,7 @@ LOGGER = logging.getLogger(__name__)
 # Short-lived plumbing tokens the wizard mints on each open / page load. These
 # auto-expire after 30 days; until then they clutter the user's token list.
 # Garbage-collect them before minting a new one.
-_GC_NAMES = ("MCP — wizard bootstrap", "MCP — wizard session")
+_GC_NAMES = (WIZARD_BOOTSTRAP_TOKEN_NAME, WIZARD_SESSION_TOKEN_NAME)
 
 
 async def handle_open_connect_action(
@@ -53,7 +54,7 @@ async def handle_open_connect_action(
             try:
                 bootstrap = await mass.webserver.auth.create_token(
                     user=current_user,
-                    name="MCP — wizard bootstrap",
+                    name=WIZARD_BOOTSTRAP_TOKEN_NAME,
                     is_long_lived=False,
                 )
             except Exception:
