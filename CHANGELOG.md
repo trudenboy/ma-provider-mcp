@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Concurrent Connect Wizard requests for the same user and client now serialize
   the token deduplication and mint, so only one long-lived `MCP — <Client>`
   token can be created.
+- Music Assistant's typed operational errors now reach MCP clients with a
+  stable code derived from the error type and Music Assistant's own message,
+  instead of a generic `execution_failed`; unexpected exception text stays
+  masked.
 - Removing a queue item that the player can no longer remove now reports it as
   skipped because it is already buffered or playing, and continues with the
   rest of the batch instead of failing silently.
