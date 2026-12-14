@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.11] - 2026-12-14
+
+### Fixed
+- Removing a queue item that the player can no longer remove now reports it as
+  skipped because it is already buffered or playing, and continues with the
+  rest of the batch instead of failing silently.
+
 ## [2.2.10] - 2026-12-09
 
 ### Added
@@ -1806,4 +1813,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `volume`, `media`, `metadata`); `library://`, `player://`, `queue://`
   resources; canned prompts.
 - Reverse-synced upstream PR #7383 (WIP)
-- Reverse-synced upstream PR #8817 (WIP)
