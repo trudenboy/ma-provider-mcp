@@ -60,7 +60,7 @@ from .command_profiles import (
 )
 from .commands.authorization import normalize_scope, scope_label
 from .confirmation_context import _dispatcher_confirmation
-from .dynamic_serialization import bounded_json_value, fit_json_envelope
+from .dynamic_serialization import bounded_json_value, fit_json_envelope, project_compact_media_rows
 from .dynamic_signatures import (
     UnsupportedSignatureError,
     compile_signature,
@@ -1589,8 +1589,10 @@ class DynamicAPIAdapter:
         )
         raw = normalized.value
         total_count = normalized.total_count
-        if compact and profile is not None:
-            raw = profile.project_compact(raw)
+        if compact:
+            raw = project_compact_media_rows(raw)
+            if profile is not None:
+                raw = profile.project_compact(raw)
         field_string_cap = max(
             [string_cap, *(len(field) for field in fields or [] if isinstance(field, str))]
         )

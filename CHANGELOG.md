@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Catalog health diagnostics now separate deliberately excluded handlers
   (aliases and unauthenticated transports) from genuine incompatible handlers,
   so `last_error` is only reported for real compatibility failures.
+- Compact responses now project queue rows and embedded heavy media items to a
+  small identifying shape before fitting the byte budget, so a short player
+  queue is returned in full instead of being cut to one item; full mode stays
+  lossless.
 - Concurrent Connect Wizard requests for the same user and client now serialize
   the token deduplication and mint, so only one long-lived `MCP — <Client>`
   token can be created.
