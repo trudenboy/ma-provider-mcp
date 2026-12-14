@@ -1531,6 +1531,119 @@ async def test_profile_converts_arguments_and_projects_only_compact_mode() -> No
     assert full["data"]["tracks"][0]["provider_mappings"] == [1, 2, 3]
 
 
+def test_compact_mode_projects_queue_items_before_fitting_budget() -> None:
+    """A short queue fits completely in compact mode without its heavy nested payload."""
+    payload = [
+        {
+            "queue_id": "q1",
+            "queue_item_id": f"item-{index}",
+            "name": f"Track {index}",
+            "duration": 180,
+            "sort_index": index,
+            "available": True,
+            "streamdetails": {
+                "provider": "prov",
+                "media_type": "track",
+                "stream_metadata": {f"key_{n}": "x" * 100 for n in range(20)},
+            },
+            "media_item": {
+                "uri": f"prov://track/{index}",
+                "name": f"Track {index}",
+                "media_type": "track",
+                "provider": "prov",
+                "item_id": f"track-{index}",
+                "duration": 180,
+                "provider_mappings": [{"provider": "prov", "item_id": f"track-{index}"}],
+                "metadata": {f"meta_{n}": "y" * 100 for n in range(20)},
+                "artists": [
+                    {"uri": "prov://artist/1", "name": "Artist One", "provider_mappings": [1, 2]},
+                    {"uri": "prov://artist/2", "name": "Artist Two", "provider_mappings": [3]},
+                ],
+                "album": {"uri": "prov://album/1", "name": "Album", "metadata": {"a": "b"}},
+            },
+        }
+        for index in range(4)
+    ]
+
+    compact = DynamicAPIAdapter._bounded_envelope(
+        "ma_api:player_queues/items",
+        payload,
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+    )
+
+    assert compact["truncated"] is False
+    assert compact["returned_count"] == 4
+    assert len(compact["data"]) == 4
+    first = compact["data"][0]
+    assert first["queue_item_id"] == "item-0"
+    assert first["name"] == "Track 0"
+    assert first["duration"] == 180
+    assert first["sort_index"] == 0
+    assert "streamdetails" not in first
+    assert first["media_item"] == {
+        "uri": "prov://track/0",
+        "name": "Track 0",
+        "media_type": "track",
+        "provider": "prov",
+        "item_id": "track-0",
+        "duration": 180,
+        "artists": ["Artist One", "Artist Two"],
+    }
+    assert compact["bytes"] <= 12_288
+
+    full = DynamicAPIAdapter._bounded_envelope(
+        "ma_api:player_queues/items",
+        payload,
+        response_mode="full",
+        fields=None,
+        max_items=None,
+    )
+    assert full["data"][0]["streamdetails"]["provider"] == "prov"
+    assert full["data"][0]["media_item"]["provider_mappings"] == [
+        {"provider": "prov", "item_id": "track-0"}
+    ]
+    assert full["data"][0]["media_item"]["metadata"]
+
+
+def test_compact_mode_projects_media_rows_with_nested_media_item() -> None:
+    """Other rows embedding a full media_item also get a compact media projection."""
+    payload = {
+        "items": [
+            {
+                "id": "entry-1",
+                "position": 0,
+                "streamdetails": {"provider": "prov", "url": "provider://audio"},
+                "media_item": {
+                    "uri": "prov://track/1",
+                    "name": "One",
+                    "media_type": "track",
+                    "metadata": {"image": "x" * 500},
+                    "artists": [{"name": "Artist", "provider_mappings": [1]}],
+                },
+            }
+        ]
+    }
+
+    compact = DynamicAPIAdapter._bounded_envelope(
+        "ma_api:test",
+        payload,
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+    )
+
+    row = compact["data"]["items"][0]
+    assert "streamdetails" not in row
+    assert row["media_item"] == {
+        "uri": "prov://track/1",
+        "name": "One",
+        "media_type": "track",
+        "artists": ["Artist"],
+    }
+
+
 def test_nested_response_lists_are_bounded_deterministically() -> None:
     """Nested collections obey the same compact item budget as root lists."""
     payload = {"groups": [{"items": list(range(40))} for _index in range(40)]}

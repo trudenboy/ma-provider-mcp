@@ -98,6 +98,82 @@ def redact_media_previews(value: JSONValue) -> JSONValue:
     return value
 
 
+_QUEUE_ITEM_FIELDS = (
+    "queue_id",
+    "queue_item_id",
+    "name",
+    "duration",
+    "sort_index",
+    "index",
+    "media_type",
+    "available",
+)
+_MEDIA_ITEM_FIELDS = (
+    "uri",
+    "name",
+    "media_type",
+    "provider",
+    "item_id",
+    "duration",
+    "available",
+)
+
+
+def project_compact_media_rows(value: JSONValue) -> JSONValue:
+    """
+    Project queue rows and rows embedding media items to their compact shape.
+
+    Compact responses keep the fields an LLM needs to identify a queue row or
+    media item while dropping stream details, provider mappings, metadata and
+    other heavy nested payloads.
+
+    :param value: JSON value produced from a command result.
+    """
+    if isinstance(value, list):
+        return [project_compact_media_rows(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "queue_item_id" in value:
+        return _compact_queue_row(value)
+    media = value.get("media_item")
+    if isinstance(media, dict):
+        projected: dict[str, JSONValue] = {}
+        for key, child in value.items():
+            if key in {"media_item", "streamdetails"}:
+                continue
+            projected[key] = project_compact_media_rows(child)
+        projected["media_item"] = _compact_media_item(media)
+        return projected
+    return {key: project_compact_media_rows(child) for key, child in value.items()}
+
+
+def _compact_queue_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Project one queue item row to identifying fields plus compact media."""
+    projected = {key: row[key] for key in _QUEUE_ITEM_FIELDS if key in row}
+    media = row.get("media_item")
+    if isinstance(media, dict):
+        projected["media_item"] = _compact_media_item(media)
+    elif media is not None:
+        projected["media_item"] = media
+    return projected
+
+
+def _compact_media_item(media: Mapping[str, Any]) -> dict[str, Any]:
+    """Project one embedded media item to identifying fields and artist names."""
+    compact = {key: media[key] for key in _MEDIA_ITEM_FIELDS if key in media}
+    artists = media.get("artists")
+    if isinstance(artists, list):
+        names = [
+            artist if isinstance(artist, str) else str(artist["name"])
+            for artist in artists
+            if isinstance(artist, str)
+            or (isinstance(artist, dict) and artist.get("name") is not None)
+        ]
+        if names:
+            compact["artists"] = names
+    return compact
+
+
 def _json_value(value: Any, active_ids: set[int]) -> JSONValue:
     """Convert one value while tracking active recursive references."""
     if value is None or isinstance(value, bool | int | float | str):
