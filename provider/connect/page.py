@@ -53,6 +53,10 @@ HTML: str = """<!doctype html>
   button { background: var(--accent); color: #fff; border: 0; border-radius: 6px;
     padding: 8px 14px; font-size: 14px; cursor: pointer; font-weight: 500; }
   button:hover { background: var(--accent-strong); }
+  button:focus-visible, .client-tab:focus-visible, .method-tab:focus-visible,
+  input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+  button:disabled { opacity: .6; cursor: wait; }
   button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--border); }
   button.secondary:hover { border-color: var(--accent); background: rgba(91,140,255,0.08); }
   .url-toggle { display: inline-flex; gap: 4px; background: var(--code-bg);
@@ -70,11 +74,22 @@ HTML: str = """<!doctype html>
     text-align: center; font-weight: 500; font-size: 13px; }
   .client-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .client-tab:hover:not(.active) { border-color: var(--accent); }
+  .client-search { margin: 8px 0 4px; width: 100%; max-width: 320px; }
+  .client-group-label { color: var(--muted); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .06em; margin: 10px 0 2px; grid-column: 1 / -1; }
   .methods { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
   .method-tab { background: transparent; color: var(--text); border: 1px solid var(--border); }
   .method-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .method-label.recommended::after { content: "Recommended"; margin-left: 7px;
     font-size: 10px; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .check-list { list-style: none; padding: 0; margin: 6px 0 0; }
+  .check-item { margin: 2px 0; }
+  .check-ok { color: var(--good); }
+  .check-fail { color: var(--bad); }
+  .test-result { margin-top: 4px; }
+  .warning { color: var(--bad); }
   .hint { color: var(--muted); font-size: 12px; margin: 6px 0; }
   .perm-list { display: flex; flex-wrap: wrap; gap: 6px; }
   .perm-pill { background: var(--code-bg); border: 1px solid var(--border);
@@ -96,7 +111,7 @@ HTML: str = """<!doctype html>
   <div class="sub">Pick your AI client below and use the recommended connection method. A per-client
     token is minted in MA so you can revoke any one client without affecting the others.</div>
 
-  <div id="msg"></div>
+  <div id="msg" role="status" aria-live="polite"></div>
   <div id="signed-in" class="banner good hidden" style="margin-bottom:12px"></div>
   <div id="loading" class="panel">Loading…</div>
 
@@ -104,16 +119,18 @@ HTML: str = """<!doctype html>
     <h2 style="margin-top:0;font-size:16px">Sign in to Music Assistant</h2>
     <div class="hint">Use your MA username and password.</div>
     <form id="login-form" class="row" style="margin-top:10px">
-      <input type="text" name="username" placeholder="username" autocomplete="username" required>
-      <input type="password" name="password" placeholder="password" autocomplete="current-password" required>
-      <button type="submit">Sign in</button>
+      <label class="sr-only" for="login-username">Music Assistant username</label>
+      <input id="login-username" type="text" name="username" placeholder="username" autocomplete="username" required>
+      <label class="sr-only" for="login-password">Music Assistant password</label>
+      <input id="login-password" type="password" name="password" placeholder="password" autocomplete="current-password" required>
+      <button id="login-submit" type="submit">Sign in</button>
     </form>
   </section>
 
   <section id="wizard-panel" class="panel hidden">
     <div class="row" style="justify-content:space-between">
       <div>
-        <label>MCP URL</label>
+        <span class="hint">MCP URL</span>
         <span id="url-display" class="small"></span>
       </div>
       <div class="url-toggle" id="url-toggle">
@@ -121,8 +138,15 @@ HTML: str = """<!doctype html>
         <button data-which="loopback">Loopback</button>
       </div>
     </div>
+    <div class="hint" style="margin-top:8px">
+      Network uses the address other devices on your network can reach; Loopback only works on this machine.
+    </div>
+    <div id="ingress-hint" class="hint hidden">
+      Using the detected public URL — helpful behind Home Assistant ingress or a reverse proxy.
+    </div>
 
-    <div class="hint" style="margin-top:12px">Pick your AI client:</div>
+    <div class="hint" style="margin-top:12px"><label for="client-search">Pick your AI client:</label></div>
+    <input id="client-search" class="client-search" type="search" placeholder="Search clients…" aria-label="Search AI clients">
     <div id="clients" class="clients"></div>
 
     <div id="snippet-area" class="hidden">
@@ -141,11 +165,16 @@ HTML: str = """<!doctype html>
           <button id="download-btn" class="secondary">Download</button>
           <button id="share-btn" class="secondary">Share wizard URL</button>
           <button id="regen-btn" class="secondary">Re-generate</button>
+          <button id="revoke-btn" class="secondary" type="button">Revoke token</button>
         </div>
         <div id="notes-area" class="hint"></div>
+        <div id="test-area" class="row" style="margin-top:10px">
+          <button id="test-btn" class="secondary" type="button">Check connection</button>
+          <div id="test-result" class="hint test-result" role="status" aria-live="polite"></div>
+        </div>
         <div class="banner good" id="token-banner" style="margin-top:12px">
           Token shown once. Visible in MA → Profile → Long-lived access tokens as
-          <code id="token-name">MCP — …</code>. Re-generating revokes any prior token for this client automatically.
+          <code id="token-name">MCP — …</code>. Re-generating asks for confirmation and revokes any prior token for this client.
         </div>
       </div>
     </div>
@@ -153,7 +182,18 @@ HTML: str = """<!doctype html>
 
   <section class="panel">
     <strong>Default policy</strong>
+    <div id="policy-description" class="hint" style="margin-top:6px"></div>
     <div id="perms" class="perm-list" style="margin-top:8px"></div>
+    <details>
+      <summary>Using a remote OAuth-capable MCP client?</summary>
+      <div class="hint" style="margin-top:6px">
+        This server publishes RFC 9728 protected-resource metadata at
+        <code id="oauth-metadata-url">/.well-known/oauth-protected-resource</code>.
+        Music Assistant currently issues long-lived access tokens; generate the connection
+        details above and use its static Bearer token in your client until OAuth sign-in is
+        available in Music Assistant.
+      </div>
+    </details>
     <details>
       <summary>What if my AI says "permission denied"?</summary>
       <div class="hint" style="margin-top:6px">
@@ -204,6 +244,9 @@ HTML: str = """<!doctype html>
     lastFilename: "snippet.txt",
     setupCallback: null,
     setupCallbackSent: false,
+    preselectedClient: null,
+    testResults: {},
+    minting: false,
   };
   try {
     const cachedTokens = JSON.parse(SS.getItem("ma_tokens") || "{}");
@@ -228,7 +271,16 @@ HTML: str = """<!doctype html>
   }
 
   async function fetchJSON(url, opts) {
-    const res = await fetch(url, opts || {});
+    let res;
+    try {
+      res = await fetch(url, opts || {});
+    } catch (_) {
+      const offline = { error: "Network error — check your connection and try again." };
+      return {
+        res: { ok: false, status: 0, json: async () => offline },
+        data: offline,
+      };
+    }
     let data = null;
     try { data = await res.json(); } catch (e) { /* may be empty */ }
     return { res: res, data: data };
@@ -247,23 +299,72 @@ HTML: str = """<!doctype html>
   function renderClients() {
     const container = $("clients");
     container.innerHTML = "";
-    state.info.clients.forEach((c) => {
-      const tab = document.createElement("div");
-      tab.className = "client-tab" + (c.id === state.selectedClientId ? " active" : "");
-      tab.textContent = c.label;
-      tab.dataset.id = c.id;
-      tab.addEventListener("click", () => selectClient(c.id));
-      container.appendChild(tab);
+    const query = ($("client-search") && $("client-search").value || "").trim().toLowerCase();
+    const groups = [
+      ["Popular", ["claude-code", "cursor", "codex-cli", "vscode"]],
+      ["Editors & IDEs", ["windsurf", "cline", "roo-code", "zed"]],
+      ["CLI & agents", ["opencode", "github-copilot-cli", "gemini-cli", "openhands", "hermes", "openclaw"]],
+    ];
+    const known = new Set(groups.flatMap((entry) => entry[1]));
+    const rest = state.info.clients.map((c) => c.id).filter((id) => !known.has(id));
+    if (rest.length) groups.push(["Custom", rest]);
+    const byId = Object.fromEntries(state.info.clients.map((c) => [c.id, c]));
+    let shown = 0;
+    groups.forEach(([title, ids]) => {
+      const visible = ids.map((id) => byId[id]).filter((c) =>
+        c && (!query || (c.label + " " + c.id).toLowerCase().includes(query)));
+      if (!visible.length) return;
+      const heading = document.createElement("div");
+      heading.className = "client-group-label";
+      heading.textContent = title;
+      container.appendChild(heading);
+      visible.forEach((c) => {
+        shown += 1;
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "client-tab" + (c.id === state.selectedClientId ? " active" : "");
+        tab.textContent = c.label;
+        tab.dataset.id = c.id;
+        tab.setAttribute("aria-pressed", c.id === state.selectedClientId ? "true" : "false");
+        tab.addEventListener("click", () => selectClient(c.id));
+        container.appendChild(tab);
+      });
     });
+    if (!shown) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "No clients match your search.";
+      container.appendChild(empty);
+    }
   }
 
   function renderPerms() {
     const container = $("perms");
     container.innerHTML = "";
-    const el = document.createElement("span");
-    el.className = "perm-pill on";
-    el.textContent = state.info.default_policy?.profile || "Safe queries";
-    container.appendChild(el);
+    const details = state.info.policy_details || {};
+    const description = $("policy-description");
+    if (description) description.textContent = details.description || "";
+    const caps = details.capabilities || [];
+    if (caps.length) {
+      caps.forEach((capability) => {
+        const el = document.createElement("span");
+        el.className = "perm-pill on";
+        const suffix = capability.mode === "confirm" ? " (confirm)" : "";
+        el.textContent = capability.name + suffix;
+        container.appendChild(el);
+      });
+    } else {
+      const el = document.createElement("span");
+      el.className = "perm-pill on";
+      el.textContent = state.info.default_policy?.profile || "Safe queries";
+      container.appendChild(el);
+    }
+    if (details.denied_count) {
+      const denied = document.createElement("span");
+      denied.className = "perm-pill";
+      denied.textContent = details.denied_count + " denied";
+      container.appendChild(denied);
+    }
   }
 
   function findClient(id) {
@@ -282,8 +383,13 @@ HTML: str = """<!doctype html>
     container.classList.toggle("hidden", c.methods.length < 2);
     c.methods.forEach((method, index) => {
       const button = document.createElement("button");
+      button.type = "button";
       const active = method.id === selectedMethod(c).id;
       button.className = "method-tab" + (active ? " active" : "");
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      if (index === 0) {
+        button.setAttribute("aria-label", method.label + " (Recommended)");
+      }
       const label = document.createElement("span");
       label.className = index === 0 ? "method-label recommended" : "method-label";
       label.textContent = method.label;
@@ -321,7 +427,7 @@ HTML: str = """<!doctype html>
     $("snippet-area").classList.remove("hidden");
     renderMethods(c);
     $("path-hint").textContent = method.config_path_hint || "";
-    $("notes-area").textContent = method.notes || "";
+    $("notes-area").textContent = securityNotes(method, method.notes || "");
     $("pending-token-name").textContent = "MCP — " + c.label;
     $("token-name").textContent = "MCP — " + c.label;
     $("url-display").textContent = url;
@@ -334,19 +440,107 @@ HTML: str = """<!doctype html>
       $("snippet-output").classList.remove("hidden");
       $("generate-area").classList.add("hidden");
       $("copy-btn").classList.remove("hidden");
-      $("download-btn").classList.toggle("hidden", method.action !== "download");
+      $("download-btn").classList.toggle("hidden", state.providerPage || method.action !== "download");
+      $("test-area").classList.remove("hidden");
+      renderTestResult(c.id);
       signalSetupComplete();
     } else {
       $("snippet-output").classList.add("hidden");
       $("generate-area").classList.remove("hidden");
+      $("test-area").classList.add("hidden");
     }
+  }
+
+  function securityNotes(method, notes) {
+    const messages = [];
+    if (notes) messages.push(notes);
+    const projectScoped = /project|workspace|repo/i.test(method.id || "") ||
+      /\\.mcp\\.json|\\.cursor|\\.vscode|\\.claude|codex/i.test(method.config_path_hint || "");
+    if (projectScoped) {
+      messages.push("Warning: this project config stores a long-lived token in plain text. Do not commit it; prefer a user-level config or an environment variable where supported.");
+    } else if (method.action === "download") {
+      messages.push("This downloaded file contains a long-lived token. Keep it private.");
+    }
+    return messages.join(" ");
+  }
+
+  function renderTestResult(clientId) {
+    const result = $("test-result");
+    if (!result) return;
+    result.innerHTML = "";
+    const data = state.testResults[clientId];
+    if (!data) return;
+    const summary = document.createElement("div");
+    summary.className = data.ok ? "check-ok" : "check-fail";
+    summary.textContent = data.ok
+      ? "Connection check passed."
+      : "Connection check found a problem — fix it and try again.";
+    result.appendChild(summary);
+    const list = document.createElement("ul");
+    list.className = "check-list";
+    (data.checks || []).forEach((check) => {
+      const item = document.createElement("li");
+      item.className = "check-item " + (check.ok ? "check-ok" : "check-fail");
+      item.textContent = (check.ok ? "✓ " : "✕ ") + (check.label || check.id) + ": " +
+        (check.detail || "");
+      list.appendChild(item);
+    });
+    result.appendChild(list);
+  }
+
+  async function testConnection() {
+    const c = findClient(state.selectedClientId);
+    if (!c || !state.tokens[c.id]) return;
+    const button = $("test-btn");
+    const result = $("test-result");
+    button.disabled = true;
+    button.textContent = "Checking…";
+    result.className = "hint test-result";
+    result.textContent = "Checking connection…";
+    const payload = state.providerPage
+      ? { client_id: c.id, token: state.tokens[c.id] }
+      : { session_token: state.sessionToken, client_id: c.id, token: state.tokens[c.id] };
+    try {
+      const { res, data } = await fetchJSON(API_BASE + "/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok || !data || !Array.isArray(data.checks)) {
+        state.testResults[c.id] = {
+          ok: false,
+          checks: [{
+            ok: false,
+            label: "Connection check",
+            detail: (data && data.error) || ("HTTP " + res.status),
+          }],
+        };
+      } else {
+        state.testResults[c.id] = data;
+      }
+    } finally {
+      button.disabled = false;
+      button.textContent = "Check connection";
+      renderTestResult(c.id);
+    }
+  }
+
+  function confirmRotate(c) {
+    if (state.tokens[c.id] || (state.info.existing_clients && state.info.existing_clients[c.id])) {
+      return window.confirm(
+        "Generating a new token for " + c.label +
+        " revokes its previous MCP token. Existing client configurations will stop working until you paste the new token. Continue?"
+      );
+    }
+    return true;
   }
 
   // Mint a per-client long-lived token — only ever called from the explicit
   // "Generate config" / "Re-generate" button click handlers.
-  async function mintForSelected() {
+  async function mintForSelected(skipConfirm) {
     const c = findClient(state.selectedClientId);
-    if (!c) return;
+    if (!c || state.minting) return;
+    if (!skipConfirm && !confirmRotate(c)) return;
     if (!state.providerPage && !state.sessionToken) {
       showMsg("Session expired — sign in again.", "bad");
       $("wizard-panel").classList.add("hidden");
@@ -356,11 +550,27 @@ HTML: str = """<!doctype html>
     const payload = state.providerPage
       ? { client_id: c.id }
       : { session_token: state.sessionToken, client_id: c.id };
-    const { res, data } = await fetchJSON(API_BASE + "/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    state.minting = true;
+    const button = $("generate-btn");
+    const regen = $("regen-btn");
+    const oldGenerateText = button.textContent;
+    button.disabled = true;
+    regen.disabled = true;
+    button.textContent = "Generating…";
+    let result = { res: { ok: false, status: 0 }, data: null };
+    try {
+      result = await fetchJSON(API_BASE + "/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } finally {
+      state.minting = false;
+      button.disabled = false;
+      regen.disabled = false;
+      button.textContent = oldGenerateText;
+    }
+    const { res, data } = result;
     if (res.status === 401) {
       SS.removeItem("ma_session_token");
       SS.removeItem("ma_tokens");
@@ -376,14 +586,21 @@ HTML: str = """<!doctype html>
       return;
     }
     if (!res.ok || !data || !data.token) {
-      showMsg((data && data.error) || ("HTTP " + res.status), "bad");
+      const error = (data && data.error) ||
+        (res.status === 0 ? "Network error — check your connection and try again." :
+          "Could not generate a token (HTTP " + res.status + ").");
+      showMsg(error, "bad");
       return;
     }
     state.tokens[c.id] = data.token;
+    delete state.testResults[c.id];
     SS.setItem("ma_tokens", JSON.stringify(state.tokens));
     renderSelected();
-    showMsg("Generated token for " + c.label + ".", "good");
+    showMsg(
+      "Generated token for " + c.label +
+      (data.replaced ? " and replaced its previous token." : "."), "good");
     signalSetupComplete();
+    await testConnection();
   }
 
   function parseSetupCallback(value) {
@@ -428,18 +645,28 @@ HTML: str = """<!doctype html>
 
   function setupHandlers() {
     $("url-toggle").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
       b.addEventListener("click", () => {
         state.urlMode = b.dataset.which;
-        $("url-toggle").querySelectorAll("button").forEach((x) =>
-          x.classList.toggle("active", x.dataset.which === state.urlMode));
+        $("url-toggle").querySelectorAll("button").forEach((x) => {
+          const active = x.dataset.which === state.urlMode;
+          x.classList.toggle("active", active);
+          x.setAttribute("aria-pressed", active ? "true" : "false");
+        });
         // Re-render only — never mint another token just because the user
         // toggled the URL form. Snippet picks up the new URL from cache.
         if (state.selectedClientId) renderSelected();
       });
     });
 
-    $("generate-btn").addEventListener("click", mintForSelected);
+    $("generate-btn").addEventListener("click", () => mintForSelected(false));
     $("regen-btn").addEventListener("click", () => {
+      const c = findClient(state.selectedClientId);
+      if (!c) return;
+      if (!window.confirm(
+        "Re-generating revokes the previous token for " + c.label +
+        " and replaces the configuration. Existing client setups will stop working until you paste the new token. Continue?"
+      )) return;
       // Drop the cached token locally AND from sessionStorage immediately, so
       // a mint failure (network/5xx) plus a page reload cannot rehydrate the
       // stale token the user just asked to replace. Re-render right away so
@@ -452,11 +679,56 @@ HTML: str = """<!doctype html>
         SS.setItem("ma_tokens", JSON.stringify(state.tokens));
         renderSelected();
       }
-      mintForSelected();
+      mintForSelected(true);
+    });
+
+    $("test-btn").addEventListener("click", testConnection);
+    $("client-search").addEventListener("input", renderClients);
+    $("revoke-btn").addEventListener("click", async () => {
+      const c = findClient(state.selectedClientId);
+      if (!c) return;
+      if (!window.confirm(
+        "Revoke the MCP token for " + c.label + "? This cannot be undone; the client will stop working."
+      )) return;
+      if (!state.providerPage && !state.sessionToken) {
+        showMsg("Session expired — sign in again.", "bad");
+        return;
+      }
+      const payload = state.providerPage
+        ? { client_id: c.id }
+        : { session_token: state.sessionToken, client_id: c.id };
+      const button = $("revoke-btn");
+      button.disabled = true;
+      button.textContent = "Revoking…";
+      try {
+        const { res, data } = await fetchJSON(API_BASE + "/revoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok || !data) {
+          showMsg((data && data.error) || ("Could not revoke the token (HTTP " + res.status + ")."), "bad");
+          return;
+        }
+        delete state.tokens[c.id];
+        delete state.testResults[c.id];
+        if (state.info.existing_clients) state.info.existing_clients[c.id] = false;
+        SS.setItem("ma_tokens", JSON.stringify(state.tokens));
+        renderSelected();
+        showMsg(
+          data.revoked > 0
+            ? "Revoked " + data.revoked + " token(s) for " + c.label + "."
+            : "No stored token found for " + c.label + ".", "good");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Revoke token";
+      }
     });
 
     $("copy-btn").addEventListener("click", () => {
-      copyText(state.lastSnippet).then(() => showMsg("Copied snippet.", "good"));
+      copyText(state.lastSnippet)
+        .then(() => showMsg("Copied snippet.", "good"))
+        .catch(() => showMsg("Could not copy — select the snippet and copy it manually.", "bad"));
     });
 
     $("download-btn").addEventListener("click", () => {
@@ -471,8 +743,10 @@ HTML: str = """<!doctype html>
     $("share-btn").addEventListener("click", () => {
       // Copy a clean wizard URL (no bootstrap query) so the user can open it
       // on a different device — useful for mobile QR-less hand-off.
-      copyText(wizardUrl()).then(() => showMsg(
-        "Wizard URL copied — open it on another device to generate configs there.", "good"));
+      copyText(wizardUrl())
+        .then(() => showMsg(
+          "Wizard URL copied — open it on another device to generate configs there.", "good"))
+        .catch(() => showMsg("Could not copy the wizard URL.", "bad"));
     });
 
     $("login-form").addEventListener("submit", async (ev) => {
@@ -480,13 +754,20 @@ HTML: str = """<!doctype html>
       const fd = new FormData(ev.target);
       const username = fd.get("username");
       const password = fd.get("password");
+      const submit = $("login-submit");
+      submit.disabled = true;
+      submit.textContent = "Signing in…";
       const { res, data } = await fetchJSON(API_BASE + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: username, password: password }),
       });
+      submit.disabled = false;
+      submit.textContent = "Sign in";
       if (!res.ok || !data || !data.session_token) {
-        showMsg((data && data.error) || "Sign-in failed.", "bad");
+        showMsg((data && data.error) ||
+          (res.status === 0 ? "Network error — check your connection and try again." :
+            "Sign-in failed."), "bad");
         return;
       }
       state.sessionToken = data.session_token;
@@ -511,7 +792,10 @@ HTML: str = """<!doctype html>
     // "Generate config" CTA — but do NOT mint a token automatically; that
     // only happens on an explicit click.
     if (state.info.clients.length > 0) {
-      selectClient(state.info.clients[0].id);
+      const preferred = findClient(state.preselectedClient)
+        ? state.preselectedClient
+        : state.info.clients[0].id;
+      selectClient(preferred);
     }
   }
 
@@ -522,6 +806,7 @@ HTML: str = """<!doctype html>
     // the GitHub footer link). The previous query-string form leaked both.
     const params = new URLSearchParams(window.location.hash.slice(1));
     state.setupCallback = parseSetupCallback(params.get("setup_callback"));
+    state.preselectedClient = params.get("client");
     const boot = params.get("bootstrap");
     try { history.replaceState({}, "", window.location.pathname); } catch (_) { /* opaque origin */ }
     if (!boot) return false;
@@ -545,6 +830,12 @@ HTML: str = """<!doctype html>
     }
     state.info = data;
     state.providerPage = Boolean(data.authenticated);
+    if (state.info.external_url_detected) {
+      $("ingress-hint").classList.remove("hidden");
+    }
+    if (state.info.oauth_metadata_url) {
+      $("oauth-metadata-url").textContent = state.info.oauth_metadata_url;
+    }
     return true;
   }
 

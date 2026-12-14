@@ -91,6 +91,14 @@
       "label": "Reset token policy overrides",
       "description": "Set every per-token policy selector back to Inherit so tokens follow the default policy again."
     },
+    "setup_target_client": {
+      "label": "AI client (optional)",
+      "description": "Preselect a client in the Connect Wizard. You can still switch clients there."
+    },
+    "setup_connect_action": {
+      "label": "What would you like to do?",
+      "description": "The Connect Wizard timed out. Reopen it, finish setup now without a client, or show manual setup instructions."
+    },
     "policy_token_suffixes": {
       "label": "Stored token policy references",
       "description": "Internal non-reversible references that keep per-token policies available after restart. Bearer tokens and token IDs are never stored here."
@@ -114,9 +122,21 @@
     "mcp_config": "Config"
   },
   "setup_flow": {
+    "options": {
+      "title": "Connect an MCP client",
+      "description": "Choose a default policy and optionally a client and public URL before opening the Connect Wizard."
+    },
     "connect": {
       "title": "Connect an MCP client",
-      "description": "Open the Connect Wizard, choose your AI client and generate its Music Assistant configuration. Setup completes automatically when the configuration is ready."
+      "description": "In the Connect Wizard choose your AI client and generate its Music Assistant configuration. Setup completes automatically when the configuration is ready, or lets you reopen or finish after 30 minutes."
+    },
+    "connect_timeout": {
+      "title": "Connect Wizard timed out",
+      "description": "The wizard was not finished in time. You can reopen it, finish setup now, or show manual setup instructions."
+    },
+    "manual": {
+      "title": "Manual setup",
+      "description": "Open the Connect Wizard URL on the device where you configure your MCP client, generate the configuration, then finish setup."
     }
   },
   "errors": {

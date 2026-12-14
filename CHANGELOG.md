@@ -15,11 +15,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Open Connect Wizard in provider settings opens the ingress-aware Provider Page
   when Music Assistant supports Provider Pages, falling back to the legacy
   wizard otherwise.
+- Connect Wizard can check a generated connection's token and server readiness,
+  asks for confirmation before replacing or revoking a client token, offers a
+  revoke action for that client and explains the active default policy's
+  effective capabilities.
+- Provider setup now starts with an options form for default policy, optional
+  AI client preference and external URL, preselects the client in the wizard,
+  and after a 30-minute wizard timeout offers to reopen the wizard, finish
+  setup now or show manual setup instructions.
+- Connect Wizard supports client search and grouping, shows plaintext-token
+  warnings for project configuration files, reports network failures with
+  actionable messages, and explains RFC 9728 OAuth metadata alongside the
+  static Bearer token fallback.
 
 ### Changed
 - Updated the pinned FastMCP dependency to 4.2.9.
 - Marked disabling authentication as destructive and hid the unsupported
   audience-enforcement option until Music Assistant can issue bound tokens.
+- Connect Wizard controls now expose accessible labels, pressed/focus states,
+  live status updates and disabled loading states, and detected external URLs
+  display an ingress hint.
+
+### Security
+- Connection check and token revocation endpoints require an authenticated
+  Music Assistant session or user and apply the same Origin and transport
+  safeguards as token minting.
 
 ## [2.2.12] - 2026-12-14
 

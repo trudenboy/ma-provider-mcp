@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -53,6 +54,8 @@ class WizardContext:
     identity_binder: Callable[[str, str, str | None], None] | None = None
     token_mint_locks: dict[tuple[str, str], asyncio.Lock] = field(default_factory=dict)
     external_base_url: str | None = None
+    policy_details_provider: Callable[[], Mapping[str, Any]] | None = None
+    server_status_provider: Callable[[], Mapping[str, Any]] | None = None
 
 
 def _origin_guard(ctx: WizardContext, request: web.Request) -> web.Response | None:
@@ -268,6 +271,7 @@ def _build_info_payload(
     request: web.Request | None = None,
     *,
     page_path: str | None = None,
+    existing_clients: Mapping[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Build the wizard metadata payload shared by legacy routes and Provider Pages."""
     base_url = str(ctx.mass.webserver.base_url or "").rstrip("/")
@@ -290,10 +294,38 @@ def _build_info_payload(
         "mcp_url_loopback": loopback,
         "mcp_url_advertised": advertised,
         "wizard_url": wizard_url,
+        "external_url_detected": bool(public_base and public_base != base_url),
         "default_policy": {"profile": profile},
+        "policy_details": _policy_details(ctx, profile),
+        "existing_clients": dict(existing_clients or {}),
         "clients": clients_to_json(),
         "well_known_url": well_known,
+        "oauth_metadata_url": (f"{public_base}{well_known}" if public_base else well_known),
     }
+
+
+def _policy_details(ctx: WizardContext, profile: str) -> dict[str, Any]:
+    """Return explanatory policy details without exposing token overrides."""
+    provider = ctx.policy_details_provider
+    if provider is not None:
+        try:
+            details = dict(provider())
+            details.setdefault("profile", profile)
+            return details
+        # ma-allow: MA002 policy detail provider failure falls back to profile name
+        except Exception:  # noqa: BLE001 - UI fallback below
+            LOGGER.debug("Connect Wizard: policy details provider failed", exc_info=True)
+    try:
+        from ..policy import (  # noqa: PLC0415, TID252
+            PolicyProfile,
+            policy_details,
+            policy_snapshot,
+        )
+
+        snapshot = policy_snapshot(PolicyProfile(profile))
+        return policy_details(snapshot)
+    except TypeError, ValueError:
+        return {"profile": profile, "description": "", "capabilities": []}
 
 
 def make_info(ctx: WizardContext) -> Callable[[web.Request], Any]:
@@ -304,12 +336,33 @@ def make_info(ctx: WizardContext) -> Callable[[web.Request], Any]:
         if guard is not None:
             return guard
 
+        existing_clients = await _existing_client_tokens(ctx)
         return web.json_response(
-            _build_info_payload(ctx, request),
+            _build_info_payload(ctx, request, existing_clients=existing_clients),
             headers={"Cache-Control": "no-store"},
         )
 
     return handler
+
+
+async def _existing_client_tokens(ctx: WizardContext) -> dict[str, bool]:
+    """Return which known clients already have a long-lived token for this user."""
+    try:
+        from music_assistant.controllers.webserver.helpers.auth_middleware import (  # noqa: PLC0415
+            get_current_user,
+        )
+
+        user = get_current_user()
+    # ma-allow: MA002 optional user context for token indicator
+    except Exception:  # noqa: BLE001 - optional user context
+        user = None
+    if user is None:
+        return {}
+    tokens = await list_user_tokens(ctx.mass, user)
+    if tokens is None:
+        return {}
+    names = {str(getattr(token, "name", "")) for token in tokens}
+    return {client["id"]: f"MCP — {client['label']}" in names for client in clients_to_json()}
 
 
 def make_exchange(ctx: WizardContext) -> Callable[[web.Request], Any]:
@@ -465,9 +518,12 @@ async def _mint_client_token_for_user(
         existing = await list_user_tokens(ctx.mass, user)
         if existing is None:
             return web.json_response({"error": "token dedup failed"}, status=500)
+        replaced = False
         for tok in existing:
-            if tok.name == new_name and not await revoke_token_by_id(ctx.mass, user, tok.token_id):
-                return web.json_response({"error": "token dedup failed"}, status=500)
+            if tok.name == new_name:
+                if not await revoke_token_by_id(ctx.mass, user, tok.token_id):
+                    return web.json_response({"error": "token dedup failed"}, status=500)
+                replaced = True
 
         try:
             token = await ctx.mass.webserver.auth.create_token(
@@ -477,10 +533,18 @@ async def _mint_client_token_for_user(
             )
         except Exception:
             LOGGER.exception("Connect Wizard: per-client token mint failed")
-            return web.json_response({"error": "mint failed"}, status=500)
+            error = (
+                "mint failed; the previous token was revoked — click Generate to try again"
+                if replaced
+                else "mint failed; click Generate to try again"
+            )
+            return web.json_response({"error": error}, status=500)
 
         await _bind_request_identity(ctx, token, user)
-        return web.json_response({"token": token})
+        response: dict[str, Any] = {"token": token}
+        if replaced:
+            response["replaced"] = True
+        return web.json_response(response)
 
 
 def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
@@ -511,7 +575,164 @@ def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
     return handler
 
 
-async def handle_connect_page_request(
+def make_test(ctx: WizardContext) -> Callable[[web.Request], Any]:
+    """Build the ``POST /connect/test`` handler — verify token and server readiness."""
+
+    async def handler(request: web.Request) -> web.Response:
+        guard = _origin_guard(ctx, request) or _scheme_guard(ctx, request)
+        if guard is not None:
+            return guard
+        body = await _read_json(request)
+        token = str(body.get("token") or "")
+        client_id = str(body.get("client_id") or "")
+        if not token:
+            return web.json_response({"error": "missing token"}, status=400)
+        expected_user = None
+        session_token = str(body.get("session_token") or "")
+        if session_token:
+            try:
+                expected_user = await ctx.mass.webserver.auth.authenticate_with_token(session_token)
+            except Exception:
+                LOGGER.exception("Connect Wizard: test session verify raised")
+                return web.json_response({"error": "session invalid"}, status=401)
+            if expected_user is None:
+                return web.json_response({"error": "session invalid"}, status=401)
+        result = await _test_connection(ctx, expected_user, token, client_id)
+        return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+    return handler
+
+
+def make_revoke(ctx: WizardContext) -> Callable[[web.Request], Any]:
+    """Build the ``POST /connect/revoke`` handler — revoke one client token."""
+
+    async def handler(request: web.Request) -> web.Response:
+        guard = _origin_guard(ctx, request) or _scheme_guard(ctx, request)
+        if guard is not None:
+            return guard
+        body = await _read_json(request)
+        session_token = str(body.get("session_token") or "")
+        client_id = str(body.get("client_id") or "")
+        if not session_token or not client_id:
+            return web.json_response({"error": "missing fields"}, status=400)
+        if lookup_client(client_id) is None:
+            return web.json_response({"error": f"unknown client {client_id!r}"}, status=400)
+        try:
+            user = await ctx.mass.webserver.auth.authenticate_with_token(session_token)
+        except Exception:
+            LOGGER.exception("Connect Wizard: revoke session verify raised")
+            return web.json_response({"error": "session invalid"}, status=401)
+        if user is None or not getattr(user, "enabled", True):
+            return web.json_response({"error": "session invalid"}, status=401)
+        status, payload = await _revoke_client_token_for_user(ctx, user, client_id)
+        return web.json_response(payload, status=status)
+
+    return handler
+
+
+async def _revoke_client_token_for_user(
+    ctx: WizardContext, user: Any, client_id: str
+) -> tuple[int, dict[str, Any]]:
+    """Revoke every long-lived token labelled for one client and user."""
+    spec = lookup_client(client_id)
+    if spec is None:
+        return 400, {"error": f"unknown client {client_id!r}"}
+    name = f"MCP — {spec.label}"
+    lock_key = (str(getattr(user, "user_id", "") or ""), client_id)
+    lock = ctx.token_mint_locks.setdefault(lock_key, asyncio.Lock())
+    async with lock:
+        existing = await list_user_tokens(ctx.mass, user)
+        if existing is None:
+            return 500, {"error": "token revoke failed"}
+        matching = [token for token in existing if token.name == name]
+        for token in matching:
+            if not await revoke_token_by_id(ctx.mass, user, token.token_id):
+                return 500, {"error": "token revoke failed"}
+        return 200, {"revoked": len(matching)}
+
+
+async def _test_connection(
+    ctx: WizardContext,
+    expected_user: Any,
+    token: str,
+    client_id: str,
+) -> dict[str, Any]:
+    """Return structured connection checks for one minted client token."""
+    checks: list[dict[str, Any]] = []
+    authenticated: Any = None
+    try:
+        authenticated = await ctx.mass.webserver.auth.authenticate_with_token(token)
+    except Exception:
+        LOGGER.exception("Connect Wizard: test token verification raised")
+        authenticated = None
+    token_ok = authenticated is not None and getattr(authenticated, "enabled", True) is not False
+    detail = "Access token is valid." if token_ok else "Access token is invalid or expired."
+    if token_ok and expected_user is not None:
+        if str(getattr(authenticated, "user_id", "")) != str(getattr(expected_user, "user_id", "")):
+            token_ok = False
+            detail = "Access token belongs to a different Music Assistant user."
+    if token_ok and client_id:
+        spec = lookup_client(client_id)
+        if spec is None:
+            token_ok = False
+            detail = f"Unknown client {client_id!r}."
+        elif authenticated is not None:
+            tokens = await list_user_tokens(ctx.mass, authenticated)
+            if tokens is not None:
+                expected_name = f"MCP — {spec.label}"
+                if expected_name not in {str(getattr(row, "name", "")) for row in tokens}:
+                    token_ok = False
+                    detail = f"Token is not labelled {expected_name!r}."
+    checks.append(
+        {
+            "id": "token",
+            "label": "Access token",
+            "ok": token_ok,
+            "detail": detail,
+        }
+    )
+    server_ok, server_detail = _server_ready(ctx)
+    checks.append(
+        {
+            "id": "server",
+            "label": "MCP server",
+            "ok": server_ok,
+            "detail": server_detail,
+        }
+    )
+    return {"ok": all(check["ok"] for check in checks), "checks": checks}
+
+
+def _server_ready(ctx: WizardContext) -> tuple[bool, str]:
+    """Return whether the MCP runtime reports itself as mounted."""
+    provider = ctx.server_status_provider
+    if provider is not None:
+        try:
+            status = provider()
+            running = bool(status.get("running", True))
+        # ma-allow: MA002 status probe failure reports server unavailable
+        except Exception:  # noqa: BLE001 - status probe failure
+            LOGGER.debug("Connect Wizard: server status probe failed", exc_info=True)
+            return False, "MCP server status is unavailable."
+        return (
+            (True, "MCP server is running.")
+            if running
+            else (False, "MCP server is not running; check the provider logs.")
+        )
+    routes = getattr(ctx.mass.webserver, "_dynamic_routes", None)
+    if isinstance(routes, Mapping):
+        mount = "/" + ctx.mount_path.strip("/")
+        keys = {str(key) for key in routes}
+        registered = any(key.endswith((f".{mount}", f".{mount}/*")) for key in keys)
+        return (
+            (True, "MCP endpoint is registered.")
+            if registered
+            else (False, "MCP endpoint is not registered.")
+        )
+    return True, "MCP server status is managed by Music Assistant."
+
+
+async def handle_connect_page_request(  # noqa: PLR0911 - provider page route dispatcher
     ctx: WizardContext, request: web.Request, path: str
 ) -> web.StreamResponse:
     """Serve the Connect Wizard through Music Assistant's sandboxed Provider Pages."""
@@ -552,7 +773,13 @@ async def handle_connect_page_request(
             page_path = page_path[: -len(subpath)]
         if not page_path.endswith("/"):
             page_path += "/"
-        payload = _build_info_payload(ctx, request, page_path=page_path)
+        existing_clients = await _existing_client_tokens(ctx) if user is not None else {}
+        payload = _build_info_payload(
+            ctx,
+            request,
+            page_path=page_path,
+            existing_clients=existing_clients,
+        )
         payload["authenticated"] = user is not None and bool(getattr(user, "enabled", True))
         if user is not None:
             payload["user"] = _public_user(user)
@@ -569,6 +796,33 @@ async def handle_connect_page_request(
         if not client_id:
             return web.json_response({"error": "missing fields"}, status=400)
         return await _mint_client_token_for_user(ctx, user, client_id)
+
+    if subpath == "test":
+        if request.method != "POST":
+            return web.Response(status=405, text="Method Not Allowed")
+        user = get_current_user()
+        if user is None or not getattr(user, "enabled", True):
+            return web.json_response({"error": "session invalid"}, status=401)
+        body = await _read_json(request)
+        token = str(body.get("token") or "")
+        if not token:
+            return web.json_response({"error": "missing token"}, status=400)
+        client_id = str(body.get("client_id") or "")
+        result = await _test_connection(ctx, user, token, client_id)
+        return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+    if subpath == "revoke":
+        if request.method != "POST":
+            return web.Response(status=405, text="Method Not Allowed")
+        user = get_current_user()
+        if user is None or not getattr(user, "enabled", True):
+            return web.json_response({"error": "session invalid"}, status=401)
+        body = await _read_json(request)
+        client_id = str(body.get("client_id") or "")
+        if not client_id:
+            return web.json_response({"error": "missing fields"}, status=400)
+        status, payload = await _revoke_client_token_for_user(ctx, user, client_id)
+        return web.json_response(payload, status=status)
 
     return web.Response(status=404, text="Not Found")
 

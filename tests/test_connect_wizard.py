@@ -18,6 +18,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
+from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs, urlsplit
 
@@ -903,7 +904,7 @@ async def test_origin_rejection(wizard_client: TestClient) -> None:
 
 
 async def test_mount_unmount_cycle(wizard_mass: MagicMock) -> None:
-    """``mount_connect_wizard`` registers 5 routes; the returned callback removes all."""
+    """``mount_connect_wizard`` registers 7 routes; the returned callback removes all."""
     fake_ws = wizard_mass.webserver
     assert fake_ws.routes == []
     unmount = await mount_connect_wizard(
@@ -912,7 +913,13 @@ async def test_mount_unmount_cycle(wizard_mass: MagicMock) -> None:
         default_profile_provider=lambda: "Safe queries",
         extra_origins_csv="",
     )
-    assert len(fake_ws.routes) == 5
+    assert len(fake_ws.routes) == 7
+    assert ("/mcp/v1/connect/test", "POST") in {
+        (path, method) for path, _handler, method in fake_ws.routes
+    }
+    assert ("/mcp/v1/connect/revoke", "POST") in {
+        (path, method) for path, _handler, method in fake_ws.routes
+    }
     unmount()
     assert fake_ws.routes == []
 
@@ -1048,11 +1055,171 @@ async def test_action_handler_includes_ingress_aware_setup_callback(
     assert fragment["setup_callback"] == ["/addon/setup_flow/callback/a1b2"]
 
 
+async def test_action_handler_preselects_setup_client(wizard_mass: MagicMock) -> None:
+    """The setup flow's client preference rides in the wizard fragment."""
+    url = await handle_open_connect_action(
+        wizard_mass,
+        current_user=None,
+        mount_path="/mcp/v1",
+        setup_client="cursor",
+    )
+
+    fragment = parse_qs(urlsplit(url).fragment)
+    assert fragment["client"] == ["cursor"]
+
+
 def test_wizard_signals_setup_after_client_config_is_available() -> None:
     """The browser wizard retains and signals the setup callback after token generation."""
     assert 'params.get("setup_callback")' in HTML
     assert "signalSetupComplete();" in HTML
     assert "fetch(state.setupCallback" in HTML
+
+
+def test_wizard_exposes_connection_check_and_accessibility() -> None:
+    """The page has a connection check, accessible controls and secret warnings."""
+    assert "/test" in HTML
+    assert "Check connection" in HTML
+    assert "function testConnection" in HTML
+    assert "confirmRotate" in HTML
+    assert "client-search" in HTML
+    assert "aria-live" in HTML
+    assert "aria-pressed" in HTML
+    assert "focus-visible" in HTML
+    assert "securityNotes" in HTML
+    assert "policy_details" in HTML
+
+
+# ── Connection check endpoint ────────────────────────────────────────────────
+
+
+async def test_connection_check_verifies_token_and_server(
+    wizard_mass: MagicMock, mock_user: MagicMock
+) -> None:
+    """A valid minted token and running server produce passing checks."""
+    auth = wizard_mass.webserver.auth
+    auth.authenticate_with_token = AsyncMock(
+        side_effect=lambda token: mock_user if token in {"sess-1", "jwt-xyz"} else None
+    )
+    auth.get_user_tokens = AsyncMock(
+        return_value=[SimpleNamespace(token_id="tid:jwt-xyz", name="MCP — Cursor")]
+    )
+    unmount = await mount_connect_wizard(
+        wizard_mass,
+        mount_path="/mcp/v1",
+        default_profile_provider=lambda: "Trusted",
+        extra_origins_csv="",
+        server_status_provider=lambda: {"running": True},
+    )
+    try:
+        async with TestClient(TestServer(build_aiohttp_app(wizard_mass.webserver))) as client:
+            resp = await client.post(
+                "/mcp/v1/connect/test",
+                json={
+                    "session_token": "sess-1",
+                    "token": "jwt-xyz",
+                    "client_id": "cursor",
+                },
+                headers={"Origin": "http://localhost:8095"},
+            )
+            assert resp.status == 200
+            data = await resp.json()
+        assert data["ok"] is True
+        checks = {check["id"]: check for check in data["checks"]}
+        assert checks["token"]["ok"] is True
+        assert checks["server"]["ok"] is True
+    finally:
+        unmount()
+
+
+async def test_connection_check_reports_token_and_server_failures(
+    wizard_mass: MagicMock, mock_user: MagicMock
+) -> None:
+    """Invalid tokens and stopped servers are reported as structured failures."""
+    auth = wizard_mass.webserver.auth
+    auth.authenticate_with_token = AsyncMock(
+        side_effect=lambda token: mock_user if token == "sess-1" else None
+    )
+    unmount = await mount_connect_wizard(
+        wizard_mass,
+        mount_path="/mcp/v1",
+        default_profile_provider=lambda: "Trusted",
+        extra_origins_csv="",
+        server_status_provider=lambda: {"running": False},
+    )
+    try:
+        async with TestClient(TestServer(build_aiohttp_app(wizard_mass.webserver))) as client:
+            resp = await client.post(
+                "/mcp/v1/connect/test",
+                json={
+                    "session_token": "sess-1",
+                    "token": "bad-token",
+                    "client_id": "cursor",
+                },
+                headers={"Origin": "http://localhost:8095"},
+            )
+            assert resp.status == 200
+            data = await resp.json()
+        assert data["ok"] is False
+        checks = {check["id"]: check for check in data["checks"]}
+        assert checks["token"]["ok"] is False
+        assert checks["server"]["ok"] is False
+    finally:
+        unmount()
+
+
+async def test_revoke_endpoint_removes_matching_client_tokens(
+    wizard_client: TestClient, wizard_mass: MagicMock
+) -> None:
+    """Revoke removes only the selected client's tokens and reports the count."""
+    auth = wizard_mass.webserver.auth
+    auth.get_user_tokens = AsyncMock(
+        return_value=[
+            SimpleNamespace(token_id="cursor-1", name="MCP — Cursor"),
+            SimpleNamespace(token_id="cursor-2", name="MCP — Cursor"),
+            SimpleNamespace(token_id="other", name="MCP — Claude Code"),
+        ]
+    )
+
+    resp = await wizard_client.post(
+        "/mcp/v1/connect/revoke",
+        json={"session_token": "sess-1", "client_id": "cursor"},
+        headers={"Origin": "http://localhost:8095"},
+    )
+
+    assert resp.status == 200
+    assert await resp.json() == {"revoked": 2}
+    revoked = sorted(call.args[0] for call in auth.revoke_token.await_args_list)
+    assert revoked == ["cursor-1", "cursor-2"]
+
+
+async def test_wizard_exposes_oauth_and_ingress_hints() -> None:
+    """The page explains OAuth metadata/static token fallback and ingress detection."""
+    assert "oauth_metadata_url" in HTML
+    assert "protected-resource metadata" in HTML
+    assert "ingress-hint" in HTML
+
+
+async def test_info_exposes_policy_details_and_existing_clients(
+    wizard_client: TestClient, wizard_mass: MagicMock
+) -> None:
+    """Info includes policy explanation and which clients already have tokens."""
+    auth = wizard_mass.webserver.auth
+    auth.get_user_tokens = AsyncMock(
+        return_value=[SimpleNamespace(token_id="tid", name="MCP — Cursor")]
+    )
+    from provider.connect import handlers  # noqa: PLC0415
+
+    with mock.patch.object(
+        handlers, "_existing_client_tokens", mock.AsyncMock(return_value={"cursor": True})
+    ):
+        resp = await wizard_client.get("/mcp/v1/connect/info")
+    assert resp.status == 200
+    data = await resp.json()
+    assert data["default_policy"] == {"profile": "Trusted"}
+    assert data["policy_details"]["profile"] == "Trusted"
+    assert data["policy_details"]["description"]
+    assert data["existing_clients"] == {"cursor": True}
+    assert data["oauth_metadata_url"].endswith("/.well-known/oauth-protected-resource/mcp/v1")
 
 
 async def test_action_handler_empty_external_base_url_falls_back_to_path(

@@ -6,10 +6,29 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Any
 
 from .capabilities import Capability
 
 POLICY_SCHEMA_VERSION = 2
+
+PROFILE_DESCRIPTIONS: dict[str, str] = {
+    "Safe queries": (
+        "Read-only library, queue, player and metadata access. No playback, edits, "
+        "deletes, debug or config access."
+    ),
+    "Home control": (
+        "Read access plus playback/volume/queue control and library edits; deletes "
+        "require confirmation, debug and config stay denied."
+    ),
+    "Interactive admin": (
+        "Read and playback control; edits, deletes, debug and config changes require confirmation."
+    ),
+    "Trusted": (
+        "Every capability allowed without confirmation. Use only for fully trusted clients."
+    ),
+    "Custom": "Custom per-capability configuration.",
+}
 
 
 class PolicyMode(StrEnum):
@@ -28,6 +47,21 @@ class PolicyProfile(StrEnum):
     INTERACTIVE_ADMIN = "Interactive admin"
     TRUSTED = "Trusted"
     CUSTOM = "Custom"
+
+
+def policy_details(snapshot: PolicySnapshot) -> dict[str, Any]:
+    """Return a UI-friendly summary of one default policy snapshot."""
+    active = [
+        {"name": str(capability), "mode": snapshot.mode(capability).value}
+        for capability in Capability
+        if snapshot.mode(capability) is not PolicyMode.DENY
+    ]
+    return {
+        "profile": snapshot.profile.value,
+        "description": PROFILE_DESCRIPTIONS.get(snapshot.profile.value, ""),
+        "capabilities": active,
+        "denied_count": len(Capability) - len(active),
+    }
 
 
 @dataclass(frozen=True, slots=True)

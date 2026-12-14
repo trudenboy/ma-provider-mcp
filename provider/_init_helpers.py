@@ -133,6 +133,7 @@ async def _dispatch_open_connect(
     mass: MusicAssistant,
     values: dict[str, ConfigValueType],
     setup_callback_path: str | None = None,
+    setup_client: str | None = None,
 ) -> str | None:
     """
     Mint a wizard bootstrap and return the Connect Wizard URL, or None on failure.
@@ -146,6 +147,7 @@ async def _dispatch_open_connect(
     :param values: The effective MCP provider config values.
     :param setup_callback_path: Optional setup-flow callback path for the wizard
         to signal after generating a client configuration.
+    :param setup_client: Optional client id to preselect in the wizard.
     """
     from .connect import handle_open_connect_action  # noqa: PLC0415
     from .constants import (  # noqa: PLC0415
@@ -188,6 +190,7 @@ async def _dispatch_open_connect(
             mount_path=mount_path,
             external_base_url=external_base_url,
             setup_callback_path=setup_callback_path,
+            setup_client=setup_client,
         )
     except Exception:
         LOGGER.exception("Connect Wizard: open_connect action failed")

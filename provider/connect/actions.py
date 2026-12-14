@@ -27,6 +27,7 @@ async def handle_open_connect_action(
     mount_path: str,
     external_base_url: str | None = None,
     setup_callback_path: str | None = None,
+    setup_client: str | None = None,
 ) -> str:
     """
     Mint a wizard bootstrap and return the Connect Wizard URL to open.
@@ -42,6 +43,7 @@ async def handle_open_connect_action(
         against its own origin.
     :param setup_callback_path: Optional setup-flow callback path to signal
         after the wizard generates a client configuration.
+    :param setup_client: Optional client id to preselect in the wizard.
     """
     bootstrap: str | None = None
     if current_user is not None:
@@ -87,6 +89,8 @@ async def handle_open_connect_action(
             ingress_prefix = urlsplit(external_base_url).path.rstrip("/")
             setup_callback_path = f"{ingress_prefix}{setup_callback_path}"
         fragment_params.append(f"setup_callback={quote(setup_callback_path, safe='')}")
+    if setup_client:
+        fragment_params.append(f"client={quote(setup_client, safe='')}")
     if fragment_params:
         url = f"{url}#{'&'.join(fragment_params)}"
 

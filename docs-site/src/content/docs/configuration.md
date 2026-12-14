@@ -25,6 +25,26 @@ Products that only accept OAuth for remote connectors, including Claude Desktop
 Chat/Cowork and ChatGPT custom connectors, are intentionally not offered by this
 static-token wizard.
 
+### Setup and connection check
+
+New provider setup starts with an options step for an optional AI client
+preference, default policy and optional external URL. The selected client is
+preselected in the wizard, while the wizard itself supports client search and
+grouping. After generating a connection, **Check connection** verifies the
+access token and MCP server readiness and lists each check with pass/fail
+details.
+
+Re-generating or revoking a client token asks for confirmation and replaces or
+removes only that client's `MCP — <Client>` token. Plaintext-token warnings are
+shown for project-scoped configuration files and downloaded files. If the
+wizard step times out after 30 minutes, setup offers to reopen the wizard,
+finish setup now, or show manual setup instructions.
+
+The wizard explains the active default policy, its description, and the
+capabilities it allows or confirms. It shows RFC 9728 protected-resource
+metadata discovery for remote OAuth-capable clients while remaining on static
+Bearer tokens until Music Assistant supports OAuth sign-in.
+
 ### Home Assistant add-on ingress
 
 Music Assistant's Extras menu opens Provider Pages through MA's home-network
@@ -33,6 +53,9 @@ URL itself can point at the internal MA address. Use **Open Connect Wizard** in
 the provider settings for an ingress-aware link, or configure MA's External URL
 (or the provider's `connect_external_url` setting) so links and advertised MCP
 URLs generated inside the wizard use the ingress address.
+When an external address is detected from ingress forwarding headers or the
+configured external URL, the wizard shows an ingress hint next to the network
+URL toggle.
 
 ## Discovery
 

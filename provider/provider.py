@@ -235,6 +235,22 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                 return str(runtime.policy_resolver.resolve(None).profile.value)
             return str(self._resolve_command_policy(None).profile.value)
 
+        def _policy_details_summary() -> dict[str, Any]:
+            from .policy import policy_details  # noqa: PLC0415
+
+            snapshot = (
+                runtime.policy_resolver.resolve(None)
+                if runtime is not None
+                else self._resolve_command_policy(None)
+            )
+            return policy_details(snapshot)
+
+        def _server_status() -> dict[str, Any]:
+            return {
+                "running": runtime is not None,
+                "public_url": runtime.public_url if runtime is not None else None,
+            }
+
         if self._wizard_token_mint_locks is None:
             self._wizard_token_mint_locks = {}
         return WizardContext(
@@ -246,6 +262,8 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             identity_binder=identity_binder,
             token_mint_locks=self._wizard_token_mint_locks,
             external_base_url=str(self.get_config_value(CONF_CONNECT_EXTERNAL_URL) or "") or None,
+            policy_details_provider=_policy_details_summary,
+            server_status_provider=_server_status,
         )
 
     def _resolve_command_policy(self, bearer_token: str | None) -> Any:
