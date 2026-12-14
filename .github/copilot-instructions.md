@@ -2,8 +2,8 @@
 # Copilot Instructions — FastMCP Server
 
 This repo is the source of truth for the **FastMCP Server** Music Assistant
-provider, which is later inlined upstream into
-`music-assistant/server/music_assistant/providers/fastmcp_server/`. Review it by
+provider, distributed through the
+[Music Assistant community catalog](https://github.com/music-assistant/community-catalog). Review it by
 the upstream standards below (mirrored verbatim from upstream by
 `ma-provider-tools`; do not edit), with these provider-repo exceptions:
 
@@ -15,11 +15,11 @@ the upstream standards below (mirrored verbatim from upstream by
   with provider specifics in `CLAUDE.local.md`. Deviations are at least
   `[PROBLEM]`.
 - **PR title.** Provider-repo PRs **use** Conventional Commit prefixes
-  (`feat:`, `fix:`, …). Do not flag them. Only PRs in `music-assistant/server`
-  must not have one.
+  (`feat:`, `fix:`, …). Do not flag them.
 - **PR description.** Provider-repo PRs follow this repo's
-  `.github/PULL_REQUEST_TEMPLATE.md`. The upstream PR-description rules apply
-  only to text drafted for an upstream PR body.
+  `.github/PULL_REQUEST_TEMPLATE.md`. The
+  upstream PR-description rules are included for reference; this provider has no
+  upstream PR workflow.
 - **Settled by CI.** In addition to lint and tests, `check-upstream-rules`
   (`MA001`–`MA006`), the method-order hook and upstream's own repo checks
   (blocking IO, icons, manifests) already run. Do not repeat their findings;

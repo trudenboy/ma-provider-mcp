@@ -35,7 +35,7 @@ This provider follows two layered AI policies:
 
 - The Open Home Foundation **upstream policy** —
   [`music-assistant/.github/AI_POLICY.md`](https://github.com/music-assistant/.github/blob/main/AI_POLICY.md)
-  — governs everything that lands in `music-assistant/server`.
+  — governs `music-assistant/server`; this provider follows it as its engineering standard even though it is distributed through the community catalog.
 - The **ecosystem policy** —
   [`trudenboy/ma-provider-tools/AI_POLICY.md`](https://github.com/trudenboy/ma-provider-tools/blob/main/AI_POLICY.md)
   — governs work inside `trudenboy/ma-provider-*` and the upstream boundary
@@ -50,8 +50,7 @@ Operational rules for AI assistants working in this repo:
    change in their own words; PRs that look like unreviewed AI output are
    closed. AI may be change title or description of pr.
 2. **Never open, push to, comment on, or close anything in `music-assistant/*`
-   directly.** The only path is the `upstream-pr.yml` workflow, which opens
-   the PR as a draft with a human-attestation checklist.
+   directly.** This provider is distributed through the community catalog and has no upstream PR workflow; all work happens in this repository.
 3. **Replies to human reviewers are written by humans.** AI may prepare drafts, polish
    grammar and clarity; This applies only in upstream PRs **not** in our own provider-repo PRs.
 4. **Replies to AI review comments may be AI-drafted.** GitHub Copilot,
@@ -68,28 +67,26 @@ Operational rules for AI assistants working in this repo:
    <noreply@anthropic.com>`, or the line your tool documents. Do **not** copy
    another tool's example trailer, invent a model string, or duplicate a
    trailer your environment already injects. Wrong attribution is worse than
-   omitting the trailer. AI-agent trailers are stripped at the upstream
-   boundary by `upstream-pr.yml.j2` so they don't appear in
-   `music-assistant/server` history; **human** `Co-Authored-By` trailers are
-   collected from the synced commit range and appended to the sync commit,
-   so contributor credit survives the squash into upstream.
+   omitting the trailer. AI co-author trailers are welcome in this repository's commits as honest disclosure.
 
 ## Upstream vs Ecosystem Conventions
 
 Upstream text below (and in the mirrored files) is written for the
 `music-assistant/server` repo. Inside this provider repo, read it through
-this mapping. Where the two conflict, this section wins **here**. Upstream's
-rules still govern anything that lands upstream.
+this mapping. Where the two conflict, this section wins **here**.
+This provider is distributed through the
+[Music Assistant community catalog](https://github.com/music-assistant/community-catalog),
+not inlined into `music-assistant/server`; it keeps to upstream's standards.
 
 | Upstream says | In this repo |
 |---|---|
 | `music_assistant/providers/fastmcp_server/` | `provider/` |
 | `tests/providers/fastmcp_server/` | `tests/` |
 | `scripts/setup.sh`, `pytest`, `pre-commit` from the server root | the commands under *Development Commands* |
-| PR titles carry no Conventional Commit prefix | **commits and provider-repo PR titles use Conventional Commits** (`feat:` drives *Feature Specification Discipline*). Upstream PR titles have no prefix, and `upstream-pr.yml` generates them that way |
+| PR titles carry no Conventional Commit prefix | **commits and provider-repo PR titles use Conventional Commits** (`feat:` drives *Feature Specification Discipline*). Upstream PR titles have no prefix |
 | PR bodies follow the upstream template only | provider-repo PRs follow `.github/PULL_REQUEST_TEMPLATE.md`. Only upstream PR bodies follow *Upstream PR Body Format* and `music-assistant-pr-description.instructions.md` |
 | never reply on GitHub without consent | same in `music-assistant/*` (AI Policy rule 2). In this repo, Copilot threads may get AI-drafted replies (rule 4) |
-| PRs target `dev`; backport labels | PRs target `dev`. Releases and the upstream sync are automated (see *Pull Request Workflow*) |
+| PRs target `dev`; backport labels | PRs target `dev`. Releases are automated (see *Pull Request Workflow*); there is no upstream or fork sync. |
 | check `music_assistant/helpers/` first | same: the helpers come from the installed `music-assistant` package, so import them rather than vendoring copies |
 
 ## Upstream Engineering Rules (MUST)
@@ -97,11 +94,11 @@ rules still govern anything that lands upstream.
 The condensed hard rules from upstream `AGENTS.md`, `DEVELOPMENT.md`, the
 [Usage Policy](https://github.com/music-assistant/.github/blob/main/USAGE_POLICY.md)
 and the mined review precedents. A deviation is at least a `[PROBLEM]` in
-upstream review. The full text, with the PR that set each rule, is in
+upstream review; this provider keeps to them as the ecosystem standard even though it is distributed through the community catalog. The full text, with the PR that set each rule, is in
 `.github/instructions/music-assistant-standards.instructions.md`.
 
 **Usage policy.** Breaking any of these gets an upstream PR closed, however
-useful the change is otherwise.
+useful the change is otherwise, and they remain binding for this community-catalog provider.
 - Authenticate as the user and fetch audio the way an ordinary client does.
   Never bypass a subscription tier, regional availability, ads, DRM or
   authentication.
@@ -184,8 +181,8 @@ Private methods (single/double underscore, non-dunder) must live at the
 the class body must also be private. This is upstream music-assistant/server's
 AGENTS.md rule, enforced locally by the `check-method-order` pre-commit hook
 (`scripts/check_method_order.py`, distributed from ma-provider-tools — do not
-edit). Violations that only surface at the upstream PR are exactly what this
-hook exists to prevent.
+edit). Violations that only surface in review are exactly what this hook exists
+to prevent.
 
 ### Comments and Docstrings
 
@@ -247,57 +244,14 @@ on the PR branch — no separate PR needed.
 
 Never push to or open PRs against the upstream Music Assistant repo
 (`music-assistant/server` — the true upstream) or the integration fork
-(`trudenboy/ma-server`) without an explicit maintainer instruction. The
-provider repo is the source of truth; sync to the integration fork and
-upstream PR submission run automatically through `ma-provider-tools`
-workflows (`sync-to-fork.yml`, `upstream-pr.yml`).
+(`trudenboy/ma-server`) without an explicit maintainer instruction.
 
-**Reverse-sync (incoming).** Contributions made *upstream* against the inlined
-provider (someone editing `music_assistant/providers/fastmcp_server/` directly in
-`music-assistant/server`) are detected and ported back here automatically by the
-`ma-provider-tools` reverse-sync radar. They arrive as **draft** PRs on a
-`reverse-sync/<domain>-pr<N>` branch, crediting the upstream author via
-`Co-authored-by`. A conflict is always visible in the title as
-**`[needs-human]`** even if label application fails. The draft contains actual
-ported changes plus only real `<<<<<<<` snapshot-merge markers. The radar
-compares the upstream PR's normalized base/head snapshots with the current
-provider files; patch-index SHAs and `git apply` are not part of the merge.
-A scaffold-only PR is forbidden. Resolve the listed artifacts, drop the
-`needs-human` label, and treat it like any other PR (review, changelog,
-maintainer approval). Automatic retries update only untouched bot-owned
-scaffold drafts; they never overwrite a PR with human commits or provider/test
-changes. `VERSION` / `translations/en.json` are never touched by reverse-sync;
-bump them as usual. Do **not** manually re-port a change the radar already
-opened a PR for.
-
-This provider is intended to be inlined into
-`music_assistant/providers/fastmcp_server` upstream eventually — that is the
-target shape, not a possibility. Any code that lints / type-checks here
-must lint / type-check identically upstream.
-
-## Upstream PR Body Format
-
-When drafting or refining text for an upstream PR body in
-`music-assistant/server`, the body MUST follow upstream's
-[`PULL_REQUEST_TEMPLATE.md`](https://github.com/music-assistant/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)
-skeleton, in this order:
-
-1. `# What does this implement/fix?` — narrative goes under this heading.
-2. `**Related issue (if applicable):**`.
-3. `## Types of changes` — tick **exactly one** box. Upstream's
-   `PR Labels` check fails with "Tick exactly one" when several are
-   ticked. For a release that mixes types, pick the dominant one.
-4. `## Checklist`. The `I have read and complied with the project's
-   AI Policy` checkbox is the human-attestation checkpoint; do not
-   append a separate attestation block.
-
-Upstream's `pr-labels.yaml` reads the ticked `## Types of changes`
-checkbox to apply its single label; the release-notes generator slots
-by label. A body without these sections silently breaks both.
-
-Per *AI Policy Alignment* rule 2, do not edit the upstream PR
-directly — produce the corrected body and the human applies it
-(via `gh api repos/music-assistant/server/pulls/<N> -X PATCH -F body=@file.md`).
+This provider is distributed through the
+[Music Assistant community catalog](https://github.com/music-assistant/community-catalog)
+and is no longer inlined into `music-assistant/server`. This repository is the
+source of truth: the server sync, upstream-PR and reverse-sync workflows are
+disabled for it, and releases published here are picked up by the catalog
+registry automatically. Changes live here only.
 
 ## Auto-Synced Lint & Typing Config
 
@@ -326,10 +280,7 @@ endpoint hosted at
 `https://trudenboy.github.io/ma-provider-tools/badges/<domain>.json`. A
 4-hour cron in `ma-provider-tools` (`update-ma-version-badges.yml`)
 refreshes the JSON to show which MA channel (stable / beta / dev) ships
-the provider and at what MA version. The provider's own version pin is
-included once a `VERSION` file has been synced alongside `manifest.json`
-in each channel via the existing `sync-to-fork` / `upstream-pr`
-workflows. Do not edit the badge URL or the JSON manually.
+the provider and at what MA version. Do not edit the badge URL or the JSON manually.
 
 ## Feature Specification Discipline
 
@@ -400,13 +351,12 @@ Use **red / green / refactor** TDD for all new features and bug fixes:
 
 ### Standalone-only tests
 
-`tests/` is exported to `music-assistant/server` together with the
-provider. Tests that only make sense in this repo, such as checks on
-`pyproject.toml`, `uv.lock` and `scripts/` or on provider-local docs,
-belong in `tests/standalone/`. The sync and upstream-PR workflows never
-export that directory, so upstream does not get code that is not part of
-the server project. Do not use a module-level `pytest.skip` guard to keep
-such a test quiet upstream; move it to `tests/standalone/` instead.
+Tests that only make sense in this repo, such as checks on `pyproject.toml`,
+`uv.lock`, `scripts/` or on provider-local docs, belong in `tests/standalone/`.
+This provider is not exported to `music-assistant/server`, so nothing strips
+that directory on release, but keeping repo-only tests together keeps `tests/`
+provider-focused. Do not use a module-level `pytest.skip` guard to keep such a
+test quiet; move it to `tests/standalone/` instead.
 
 ## Changelog Discipline
 

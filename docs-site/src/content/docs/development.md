@@ -11,7 +11,7 @@ description: Setting up the development environment for FastMCP Server provider
 - ffmpeg 6.1+ (for MA integration tests)
   - macOS: `brew install ffmpeg`
   - Ubuntu: `sudo apt-get install ffmpeg`
-- Fork of [trudenboy/ma-server](https://github.com/trudenboy/ma-server) (for dev server)
+- Docker — optional, for running MA locally (see [Docker](dev-docker.md))
 
 ## Setup
 
@@ -60,9 +60,11 @@ gh pr create --base dev
 ## Dev Server
 
 ```bash
-./scripts/dev-server.sh
+docker compose -f docker-compose.dev.yml up
 # UI: http://localhost:8095
 ```
+
+See [Docker](dev-docker.md) for details about the local environment.
 
 ## Conventional Commits
 
@@ -75,9 +77,10 @@ test: add test for Z
 
 ## Release Process
 
-1. Bump version in `VERSION` file (e.g. `1.2.0` or `1.2.0b1`)
-2. Push to `dev` — pipeline auto-tags and releases
-3. Manual fallback: Actions → Release → Run workflow → enter version
+1. Changes land on `dev` via PR; the maintainer bumps `VERSION` and updates `CHANGELOG.md`.
+2. The release pipeline tags and publishes the GitHub Release.
+3. The community catalog registry checks the new release and offers the update on its channels within an hour. The GitHub Release text is shown as "What's new" in the Marketplace.
+
 
 ## Shared Workspace (multi-provider)
 
