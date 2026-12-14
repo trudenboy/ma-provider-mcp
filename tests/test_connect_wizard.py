@@ -362,29 +362,38 @@ async def test_info_endpoint_shape(wizard_client: TestClient) -> None:
     assert data["mount_path"] == "/mcp/v1"
     assert data["mcp_url_loopback"].endswith("/mcp/v1")
     assert isinstance(data["clients"], list)
-    assert len(data["clients"]) == 15
+    assert len(data["clients"]) == 20
     clients = {client["id"]: client for client in data["clients"]}
     assert {
         client_id: [method["id"] for method in client["methods"]]
         for client_id, client in clients.items()
     } == {
         "claude-code": ["cli", "project-config"],
+        "opencode": ["user-config", "project-config", "cli"],
         "cursor": ["user-config", "project-config"],
-        "opencode": ["user-config", "project-config"],
-        "windsurf": ["devin-user", "devin-project", "legacy-cascade"],
-        "vscode": ["user-config", "workspace-config"],
-        "github-copilot-cli": ["cli", "interactive", "user-config", "project-config"],
         "codex-cli": ["cli", "user-config"],
-        "gemini-cli": ["cli", "user-config", "project-config"],
+        "vscode": ["user-config", "workspace-config"],
+        "antigravity": ["cli", "user-config"],
+        "claude": ["custom-connector"],
+        "devin": ["devin-desktop", "devin-cli-user", "devin-project", "devin-local"],
         "cline": ["user-config", "cli-wizard"],
         "roo-code": ["global-config", "project-config"],
+        "kilo-code": ["user-config", "project-config"],
         "zed": ["settings-ui", "user-config", "project-config"],
+        "github-copilot-cli": ["cli", "interactive", "user-config", "project-config"],
+        "gemini-cli": ["cli", "user-config", "project-config"],
         "openclaw": ["cli", "user-config"],
-        "openhands": ["cli", "user-config"],
         "hermes": ["cli", "user-config", "desktop-editor"],
+        "deepseek-harness": ["patch-config", "patch-command"],
+        "openhands": ["agent-canvas", "legacy-cli"],
+        "any-agent": ["self-connect"],
         "custom": ["parameters"],
     }
-    assert "claude-desktop" not in clients
+    assert clients["any-agent"]["group"] == "Universal"
+    assert clients["claude"]["group"] == "Cloud connectors"
+    assert clients["antigravity"]["group"] == "Popular"
+    assert clients["devin"]["group"] == "Editors & IDEs"
+    assert all(client["group"] for client in data["clients"])
     assert "chatgpt" not in clients
     assert data["default_policy"] == {"profile": "Trusted"}
     assert "permissions" not in data
@@ -1665,36 +1674,54 @@ def test_cursor_template_round_trips() -> None:
 
 
 def test_opencode_template_round_trips() -> None:
-    """The OpenCode preset renders an authenticated remote MCP configuration."""
+    """The OpenCode preset renders the V2 mcp.servers configuration and CLI form."""
     spec = lookup_client("opencode")
     assert spec is not None
+    assert [method.id for method in spec.methods] == ["user-config", "project-config", "cli"]
     rendered = (
         spec.methods[0]
         .template.replace("{{URL}}", "http://localhost:8095/mcp/v1")
         .replace("{{TOKEN}}", "TOK-123")
     )
     parsed = json.loads(rendered)
-    server = parsed["mcp"]["ma"]
+    server = parsed["mcp"]["servers"]["ma"]
     assert parsed["$schema"] == "https://opencode.ai/config.json"
     assert server["type"] == "remote"
     assert server["url"] == "http://localhost:8095/mcp/v1"
-    assert server["enabled"] is True
     assert server["oauth"] is False
     assert server["headers"]["Authorization"] == "Bearer TOK-123"
+    assert "enabled" not in server
+    cli = (
+        spec.methods[2]
+        .template.replace("{{URL}}", "http://localhost:8095/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )
+    assert cli.startswith("opencode mcp add ma --global --url http://localhost:8095/mcp/v1")
+    assert "--header 'Authorization=Bearer TOK-123'" in cli
 
 
-def test_openhands_template_uses_http_transport_and_bearer_header() -> None:
-    """The OpenHands preset follows the documented remote-server CLI syntax."""
+def test_openhands_templates_prefer_agent_canvas_and_keep_legacy_cli() -> None:
+    """OpenHands uses Agent Canvas first and retains the legacy CLI as fallback."""
     spec = lookup_client("openhands")
     assert spec is not None
-    rendered = (
+    assert [method.id for method in spec.methods] == ["agent-canvas", "legacy-cli"]
+    canvas = (
         spec.methods[0]
         .template.replace("{{URL}}", "http://localhost:8095/mcp/v1")
         .replace("{{TOKEN}}", "TOK-123")
     )
-    assert rendered.startswith("openhands mcp add ma --transport http")
-    assert '--header "Authorization: Bearer TOK-123"' in rendered
-    assert rendered.endswith("http://localhost:8095/mcp/v1")
+    assert "Customize → MCP Servers → Add custom server" in canvas
+    assert "Server Type: Streamable HTTP" in canvas
+    assert "URL: http://localhost:8095/mcp/v1" in canvas
+    assert "API Key: TOK-123" in canvas
+    legacy = (
+        spec.methods[1]
+        .template.replace("{{URL}}", "http://localhost:8095/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )
+    assert legacy.startswith("openhands mcp add ma --transport http")
+    assert '--header "Authorization: Bearer TOK-123"' in legacy
+    assert legacy.endswith("http://localhost:8095/mcp/v1")
 
 
 def test_github_copilot_cli_template_uses_mcp_add_form() -> None:
@@ -1756,7 +1783,12 @@ def test_claude_code_manual_config_round_trips() -> None:
 def test_current_cli_templates_use_streamable_http_and_bearer_options() -> None:
     """Reviewed CLI presets use each product's current first-party syntax."""
     rendered: dict[str, str] = {}
-    for client_id in ("github-copilot-cli", "gemini-cli", "openclaw", "openhands"):
+    for client_id in (
+        "github-copilot-cli",
+        "gemini-cli",
+        "openclaw",
+        "antigravity",
+    ):
         spec = lookup_client(client_id)
         assert spec is not None
         rendered[client_id] = (
@@ -1767,19 +1799,21 @@ def test_current_cli_templates_use_streamable_http_and_bearer_options() -> None:
     assert rendered["gemini-cli"].startswith("gemini mcp add --scope user --transport http")
     assert rendered["openclaw"].startswith("openclaw mcp add ma")
     assert "--transport streamable-http" in rendered["openclaw"]
-    assert rendered["openhands"].startswith("openhands mcp add ma")
+    assert rendered["antigravity"] == (
+        'agy mcp add --type http -H "Authorization: Bearer TOKEN" ma URL'
+    )
 
 
 def test_current_config_templates_use_product_specific_http_keys() -> None:
     """Reviewed JSON presets retain each client's distinct transport schema."""
-    windsurf = lookup_client("windsurf")
+    devin = lookup_client("devin")
     vscode = lookup_client("vscode")
     cline = lookup_client("cline")
-    assert windsurf is not None
+    assert devin is not None
     assert vscode is not None
     assert cline is not None
-    devin = json.loads(
-        windsurf.methods[0].template.replace("{{URL}}", "URL").replace("{{TOKEN}}", "TOKEN")
+    devin_server = json.loads(
+        devin.methods[0].template.replace("{{URL}}", "URL").replace("{{TOKEN}}", "TOKEN")
     )["mcpServers"]["ma"]
     vs_server = json.loads(
         vscode.methods[0].template.replace("{{URL}}", "URL").replace("{{TOKEN}}", "TOKEN")
@@ -1787,7 +1821,10 @@ def test_current_config_templates_use_product_specific_http_keys() -> None:
     cline_server = json.loads(
         cline.methods[0].template.replace("{{URL}}", "URL").replace("{{TOKEN}}", "TOKEN")
     )["mcpServers"]["ma"]
-    assert devin["transport"] == "http"
+    assert devin_server == {
+        "url": "URL",
+        "headers": {"Authorization": "Bearer TOKEN"},
+    }
     assert vs_server["type"] == "http"
     assert cline_server["type"] == "streamableHttp"
 
@@ -1848,9 +1885,18 @@ def test_openclaw_template_round_trips() -> None:
 
 
 def test_hermes_template_round_trips() -> None:
-    """The Hermes preset renders valid YAML with url + Authorization Bearer header."""
+    """The Hermes preset uses the current CLI flow and env-referenced YAML token."""
     spec = lookup_client("hermes")
     assert spec is not None
+    cli = (
+        spec.methods[0]
+        .template.replace("{{URL}}", "http://localhost:8095/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )
+    assert "hermes mcp add ma --url http://localhost:8095/mcp/v1" in cli
+    assert "--auth header" not in cli
+    assert "hermes mcp test ma" in cli
+    assert "When asked whether the server needs authentication" in cli
     method = spec.methods[1]
     assert method.kind == "yaml"
     rendered = method.template.replace("{{URL}}", "http://localhost:8095/mcp/v1").replace(
@@ -1859,7 +1905,155 @@ def test_hermes_template_round_trips() -> None:
     parsed = yaml.safe_load(rendered)
     server = parsed["mcp_servers"]["ma"]
     assert server["url"] == "http://localhost:8095/mcp/v1"
-    assert server["headers"]["Authorization"] == "Bearer TOK-123"
+    assert server["headers"]["Authorization"] == "Bearer ${MCP_MA_API_KEY}"
+    assert "# MCP_MA_API_KEY=TOK-123" in rendered
+
+
+def test_antigravity_template_uses_server_url_and_cli_header() -> None:
+    """Antigravity remote entries use serverUrl and the documented agy flags."""
+    spec = lookup_client("antigravity")
+    assert spec is not None
+    cli = (
+        spec.methods[0]
+        .template.replace("{{URL}}", "https://ma.example/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )
+    assert cli == (
+        'agy mcp add --type http -H "Authorization: Bearer TOK-123" ma https://ma.example/mcp/v1'
+    )
+    server = json.loads(
+        spec.methods[1]
+        .template.replace("{{URL}}", "https://ma.example/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )["mcpServers"]["ma"]
+    assert server == {
+        "serverUrl": "https://ma.example/mcp/v1",
+        "headers": {"Authorization": "Bearer TOK-123"},
+    }
+    assert "serverUrl" in spec.methods[1].notes
+    gemini = lookup_client("gemini-cli")
+    assert gemini is not None
+    assert "legacy" in gemini.label.lower()
+    assert "Antigravity" in gemini.methods[0].notes
+
+
+def test_claude_connector_template_uses_api_key_bearer() -> None:
+    """Claude custom connectors now accept an API key Authorization Bearer header."""
+    spec = lookup_client("claude")
+    assert spec is not None
+    assert spec.group == "Cloud connectors"
+    method = spec.methods[0]
+    assert method.id == "custom-connector"
+    rendered = method.template.replace("{{URL}}", "https://ma.example/mcp/v1").replace(
+        "{{TOKEN}}", "TOK-123"
+    )
+    assert "Customize → Connectors → Add custom connector" in rendered
+    assert "URL: https://ma.example/mcp/v1" in rendered
+    assert "Sign-in method: API key" in rendered
+    assert "Send as: Authorization: Bearer" in rendered
+    assert "API key: TOK-123" in rendered
+    assert "public HTTPS" in method.notes
+    assert "localhost" in method.notes
+
+
+def test_devin_templates_and_windsurf_alias() -> None:
+    """Devin Desktop/CLI paths replace the old Windsurf layout, with alias support."""
+    spec = lookup_client("devin")
+    assert spec is not None
+    assert lookup_client("windsurf") is spec
+    assert [method.id for method in spec.methods] == [
+        "devin-desktop",
+        "devin-cli-user",
+        "devin-project",
+        "devin-local",
+    ]
+    hints = [method.config_path_hint for method in spec.methods]
+    assert "~/.codeium/mcp_config.json" in hints[0]
+    assert "~/.config/devin/mcp_config.json" in hints[1]
+    assert ".devin/mcp_config.json" in hints[2]
+    assert ".devin/mcp_config.local.json" in hints[3]
+    for method in spec.methods:
+        server = json.loads(
+            method.template.replace("{{URL}}", "https://ma.example/mcp/v1").replace(
+                "{{TOKEN}}", "TOK-123"
+            )
+        )["mcpServers"]["ma"]
+        assert server == {
+            "url": "https://ma.example/mcp/v1",
+            "headers": {"Authorization": "Bearer TOK-123"},
+        }
+
+
+def test_kilo_code_template_uses_remote_mcp_object() -> None:
+    """Kilo Code renders its top-level mcp remote-server config with OAuth off."""
+    spec = lookup_client("kilo-code")
+    assert spec is not None
+    server = json.loads(
+        spec.methods[0]
+        .template.replace("{{URL}}", "https://ma.example/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )["mcp"]["ma"]
+    assert server == {
+        "type": "remote",
+        "url": "https://ma.example/mcp/v1",
+        "headers": {"Authorization": "Bearer TOK-123"},
+        "enabled": True,
+        "oauth": False,
+    }
+    assert "~/.config/kilo/kilo.jsonc" in spec.methods[0].config_path_hint
+    assert ".kilo/kilo.jsonc" in spec.methods[1].config_path_hint
+
+
+def test_deepseek_harness_patch_and_command_templates() -> None:
+    """DeepSeek Harness uses an @deepseek-ai/dsh-mcp-client profile patch."""
+    spec = lookup_client("deepseek-harness")
+    assert spec is not None
+    assert [method.id for method in spec.methods] == ["patch-config", "patch-command"]
+    patch_method = spec.methods[0]
+    assert patch_method.kind == "yaml"
+    assert patch_method.action == "download"
+    rendered = patch_method.template.replace("{{URL}}", "https://ma.example/mcp/v1").replace(
+        "{{TOKEN}}", "TOK-123"
+    )
+    parsed = yaml.safe_load(rendered)
+    row = parsed[0]["insert"][0]
+    assert row["id"] == "mcp-ma"
+    assert row["name"] == "@deepseek-ai/dsh-mcp-client"
+    assert row["config"] == {
+        "serverName": "ma",
+        "transport": "streamable-http",
+        "url": "https://ma.example/mcp/v1",
+        "headers": {"Authorization": "Bearer TOK-123"},
+        "failOnStartupError": True,
+    }
+    command = (
+        spec.methods[1]
+        .template.replace("{{URL}}", "https://ma.example/mcp/v1")
+        .replace("{{TOKEN}}", "TOK-123")
+    )
+    assert command.startswith("cat > ma-mcp.cordis.yml <<'YAML'")
+    assert "dsh web --patch ./ma-mcp.cordis.yml" in command
+    assert 'Authorization: "Bearer TOK-123"' in command
+
+
+def test_any_agent_prompt_is_a_universal_self_connect_entrypoint() -> None:
+    """The new prompt connection type carries everything an agent needs to self-configure."""
+    spec = lookup_client("any-agent")
+    assert spec is not None
+    assert spec.group == "Universal"
+    method = spec.methods[0]
+    assert method.id == "self-connect"
+    assert method.kind == "prompt"
+    assert method.action == "copy"
+    rendered = method.template.replace("{{URL}}", "https://ma.example/mcp/v1").replace(
+        "{{TOKEN}}", "TOK-123"
+    )
+    assert "Transport: Streamable HTTP" in rendered
+    assert "URL: https://ma.example/mcp/v1" in rendered
+    assert "Authorization: Bearer TOK-123" in rendered
+    assert "search_tools" in rendered
+    assert "do not print, log, or commit the token" in rendered
+    assert '"mcpServers"' in rendered
 
 
 def test_all_clients_have_required_fields() -> None:
@@ -1870,6 +2064,7 @@ def test_all_clients_have_required_fields() -> None:
         assert spec.id not in seen_ids
         seen_ids.add(spec.id)
         assert spec.label
+        assert spec.group
         assert spec.methods
         seen_method_ids: set[str] = set()
         for method in spec.methods:
@@ -1877,7 +2072,7 @@ def test_all_clients_have_required_fields() -> None:
             assert method.id not in seen_method_ids
             seen_method_ids.add(method.id)
             assert method.label
-            assert method.kind in {"json", "shell", "text", "toml", "yaml"}
+            assert method.kind in {"json", "shell", "text", "toml", "yaml", "prompt"}
             assert method.action in {"copy", "download"}
             assert "{{URL}}" in method.template
             assert "{{TOKEN}}" in method.template
@@ -1885,6 +2080,17 @@ def test_all_clients_have_required_fields() -> None:
             if method.kind in {"json", "toml", "yaml"}:
                 assert method.action == "download"
                 assert method.filename
+            if method.kind == "prompt":
+                assert method.action == "copy"
+
+
+def test_client_groups_are_rendered_from_payload() -> None:
+    """The page derives client groups from the backend catalogue, not hardcoded IDs."""
+    assert "c.group" in HTML
+    assert "groupMap" in HTML
+    assert '"Popular", ["claude-code"' not in HTML
+    assert 'method.kind === "prompt"' in HTML
+    assert "Claude custom connectors require a publicly reachable HTTPS URL" in HTML
 
 
 def test_page_selects_recommended_method_without_minting() -> None:

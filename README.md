@@ -74,12 +74,17 @@ offers to reopen it, finish without a client yet or show manual setup
 instructions.
 When a client supports multiple connection methods, the simplest method is
 recommended first and alternate CLI, config-file, or guided UI methods remain
-in the same client card and reuse its token. Supports Claude Code, Cursor,
-OpenCode, Windsurf/Devin, VSCode, GitHub Copilot CLI, Codex CLI, Gemini CLI,
-Cline, Roo Code, Zed, OpenClaw, OpenHands, Hermes, and a product-neutral Custom option.
-Claude Desktop Chat/Cowork and
-ChatGPT custom connectors are omitted because they support OAuth rather than
-the wizard's static Bearer token.
+in the same client card and reuse its token. Supports Claude Code, OpenCode,
+Google Antigravity, Cursor, Codex CLI, VS Code (Copilot Chat), Claude
+Desktop/Cowork/web custom connectors, Devin Desktop/Devin CLI, Cline, Roo Code,
+Kilo Code, Zed, GitHub Copilot CLI, Gemini CLI (legacy/enterprise), OpenClaw,
+Hermes, DeepSeek Harness, OpenHands, an **Any AI agent** self-connect prompt,
+and a product-neutral Custom option.
+Claude custom connectors use the API-key sign-in method (sent as
+`Authorization: Bearer`) and require a publicly reachable HTTPS URL on port
+443 because Anthropic's cloud opens the connection. ChatGPT custom connectors
+remain omitted because they require OAuth or no authentication rather than a
+static Bearer token.
 
 ### Manual
 
