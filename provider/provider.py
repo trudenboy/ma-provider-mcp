@@ -349,11 +349,6 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                 "Connect Wizard: not returning non-HTTPS open_url for community provider"
             )
             return ConfigActionResult(
-                message=(
-                    "The Connect Wizard cannot open directly over a non-HTTPS address "
-                    "from a community provider. Open the MCP Connect Wizard from the "
-                    "Music Assistant Extras menu, or configure an HTTPS external URL."
-                ),
                 translation_key="open_connect_https_required",
                 translation_owner=self.translation_owner,
             )

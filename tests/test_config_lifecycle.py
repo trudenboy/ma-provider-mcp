@@ -191,9 +191,9 @@ async def test_open_connect_action_guards_community_provider_http_url(
 
     assert isinstance(result, ConfigActionResult)
     assert result.open_url is None
-    assert result.message is not None
-    assert "Extras menu" in result.message
+    assert result.message is None
     assert result.translation_key == "open_connect_https_required"
+    assert result.translation_owner == provider.translation_owner
 
 
 @pytest.mark.asyncio
