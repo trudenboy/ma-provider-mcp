@@ -25,6 +25,13 @@ CONF_RES_LIBRARY = "res_library"
 CONF_RES_PLAYER = "res_player"
 CONF_RES_PROMPTS = "res_prompts"
 
+# Short-lived Connect Wizard plumbing tokens; never real per-client targets.
+WIZARD_BOOTSTRAP_TOKEN_NAME = "MCP — wizard bootstrap"  # noqa: S105
+WIZARD_SESSION_TOKEN_NAME = "MCP — wizard session"  # noqa: S105
+WIZARD_PLUMBING_TOKEN_NAMES: frozenset[str] = frozenset(
+    {WIZARD_BOOTSTRAP_TOKEN_NAME, WIZARD_SESSION_TOKEN_NAME}
+)
+
 # Optional debug event retention.
 CONF_DEBUG_EVENT_BUFFER_CAPACITY = "debug_event_buffer_capacity"
 

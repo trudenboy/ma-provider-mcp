@@ -18,6 +18,7 @@ from .constants import (
     CONF_POLICY_TOKEN_SUFFIXES,
     POLICY_MODE_KEY_PREFIX,
     TOKEN_POLICY_KEY_PREFIX,
+    WIZARD_PLUMBING_TOKEN_NAMES,
 )
 from .policy import (
     PolicyMode,
@@ -85,6 +86,7 @@ async def current_user_mcp_tokens(mass: MusicAssistant) -> tuple[PolicyToken, ..
         for token in tokens
         if str(getattr(token, "user_id", "")) == user_id
         and str(getattr(token, "name", "")).startswith(MCP_TOKEN_NAME_PREFIX)
+        and str(getattr(token, "name", "")) not in WIZARD_PLUMBING_TOKEN_NAMES
         and str(getattr(token, "token_id", ""))
     }
     return tuple(sorted(discovered.values(), key=lambda token: (token.name, token.token_id)))

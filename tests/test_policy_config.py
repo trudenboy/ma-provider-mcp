@@ -147,6 +147,8 @@ async def test_current_user_discovery_uses_ma_apis_and_exact_prefix(mock_mass: M
             SimpleNamespace(token_id="b", user_id="current-user", name="MCP - wrong dash"),
             SimpleNamespace(token_id="c", user_id="foreign-user", name="MCP — Foreign"),
             SimpleNamespace(token_id="d", user_id="current-user", name="Other client"),
+            SimpleNamespace(token_id="e", user_id="current-user", name="MCP — wizard bootstrap"),
+            SimpleNamespace(token_id="f", user_id="current-user", name="MCP — wizard session"),
         ]
     )
 

@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stem.
 - Confirmation errors for impersonation now name impersonation instead of the
   underlying capability.
+- The Connect Wizard now shows which account is signed in when opened through
+  bootstrap or Provider Pages.
+- Short-lived Connect Wizard plumbing tokens no longer appear as per-token
+  policy targets.
 - Concurrent Connect Wizard requests for the same user and client now serialize
   the token deduplication and mint, so only one long-lived `MCP — <Client>`
   token can be created.
