@@ -9,6 +9,7 @@ middleware (for permission-only changes) or restarts the runtime.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from contextlib import suppress
@@ -39,6 +40,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
 
     _runtime: MCPServerRuntime | None = None
     _commands: ProviderCommandSet | None = None
+    _wizard_token_mint_locks: dict[tuple[str, str], asyncio.Lock] | None = None
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return Config entries to configure this provider."""
@@ -216,6 +218,8 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                 return str(runtime.policy_resolver.resolve(None).profile.value)
             return str(self._resolve_command_policy(None).profile.value)
 
+        if self._wizard_token_mint_locks is None:
+            self._wizard_token_mint_locks = {}
         return WizardContext(
             mass=self.mass,
             mount_path=mount_path,
@@ -223,6 +227,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             origin_check=lambda _request: True,
             trust_forwarded_proto=bool(self.get_config_value(CONF_TRUST_FORWARDED_PROTO, False)),
             identity_binder=identity_binder,
+            token_mint_locks=self._wizard_token_mint_locks,
         )
 
     def _resolve_command_policy(self, bearer_token: str | None) -> Any:

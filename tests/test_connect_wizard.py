@@ -14,9 +14,10 @@ calls the wizard fires for each user-facing operation.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs, urlsplit
 
@@ -665,6 +666,45 @@ async def test_token_endpoint_mints_named(
         name="MCP — Cursor",
         is_long_lived=True,
     )
+
+
+async def test_concurrent_token_mints_leave_one_credential(
+    wizard_client: TestClient, wizard_mass: MagicMock
+) -> None:
+    """Two concurrent mints for the same user and client serialize to one token."""
+    auth = wizard_mass.webserver.auth
+    stored: list[SimpleNamespace] = []
+    created = 0
+
+    async def _get_user_tokens() -> list[SimpleNamespace]:
+        await asyncio.sleep(0.02)
+        return list(stored)
+
+    async def _create_token(*, user: Any, name: str, is_long_lived: bool) -> str:
+        nonlocal created
+        del is_long_lived
+        created += 1
+        token = SimpleNamespace(token_id=f"new-{created}", name=name, user_id=user.user_id)
+        await asyncio.sleep(0.02)
+        stored.append(token)
+        return f"jwt-{created}"
+
+    async def _revoke_token(token_id: str) -> None:
+        stored[:] = [token for token in stored if token.token_id != token_id]
+
+    auth.get_user_tokens = AsyncMock(side_effect=_get_user_tokens)
+    auth.create_token = AsyncMock(side_effect=_create_token)
+    auth.revoke_token = AsyncMock(side_effect=_revoke_token)
+
+    payload = {"session_token": "sess-1", "client_id": "cursor"}
+    headers = {"Origin": "http://localhost:8095"}
+    responses = await asyncio.gather(
+        wizard_client.post("/mcp/v1/connect/token", json=payload, headers=headers),
+        wizard_client.post("/mcp/v1/connect/token", json=payload, headers=headers),
+    )
+
+    assert [response.status for response in responses] == [200, 200]
+    assert len(stored) == 1
 
 
 async def test_token_endpoint_unknown_client_400(wizard_client: TestClient) -> None:

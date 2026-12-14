@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.2.11] - 2026-12-14
 
 ### Fixed
+- Concurrent Connect Wizard requests for the same user and client now serialize
+  the token deduplication and mint, so only one long-lived `MCP — <Client>`
+  token can be created.
 - Removing a queue item that the player can no longer remove now reports it as
   skipped because it is already buffered or playing, and continues with the
   rest of the batch instead of failing silently.

@@ -12,9 +12,10 @@ Five endpoints are mounted under ``<mount_path>/connect``:
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -49,6 +50,7 @@ class WizardContext:
     # is only safe behind a proxy that sets the header and strips client copies.
     trust_forwarded_proto: bool = False
     identity_binder: Callable[[str, str, str | None], None] | None = None
+    token_mint_locks: dict[tuple[str, str], asyncio.Lock] = field(default_factory=dict)
 
 
 def _origin_guard(ctx: WizardContext, request: web.Request) -> web.Response | None:
@@ -409,25 +411,28 @@ async def _mint_client_token_for_user(
     # `MCP — <Client>` row from any prior wizard session is reclaimed.
     # Abort when listing or revoking fails: minting anyway would leave
     # two long-lived credentials for the same client.
-    existing = await list_user_tokens(ctx.mass, user)
-    if existing is None:
-        return web.json_response({"error": "token dedup failed"}, status=500)
-    for tok in existing:
-        if tok.name == new_name and not await revoke_token_by_id(ctx.mass, user, tok.token_id):
+    lock_key = (str(getattr(user, "user_id", "") or ""), client_id)
+    lock = ctx.token_mint_locks.setdefault(lock_key, asyncio.Lock())
+    async with lock:
+        existing = await list_user_tokens(ctx.mass, user)
+        if existing is None:
             return web.json_response({"error": "token dedup failed"}, status=500)
+        for tok in existing:
+            if tok.name == new_name and not await revoke_token_by_id(ctx.mass, user, tok.token_id):
+                return web.json_response({"error": "token dedup failed"}, status=500)
 
-    try:
-        token = await ctx.mass.webserver.auth.create_token(
-            user=user,
-            name=new_name,
-            is_long_lived=True,
-        )
-    except Exception:
-        LOGGER.exception("Connect Wizard: per-client token mint failed")
-        return web.json_response({"error": "mint failed"}, status=500)
+        try:
+            token = await ctx.mass.webserver.auth.create_token(
+                user=user,
+                name=new_name,
+                is_long_lived=True,
+            )
+        except Exception:
+            LOGGER.exception("Connect Wizard: per-client token mint failed")
+            return web.json_response({"error": "mint failed"}, status=500)
 
-    await _bind_request_identity(ctx, token, user)
-    return web.json_response({"token": token})
+        await _bind_request_identity(ctx, token, user)
+        return web.json_response({"token": token})
 
 
 def make_mint_token(ctx: WizardContext) -> Callable[[web.Request], Any]:
