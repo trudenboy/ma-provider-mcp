@@ -13,6 +13,7 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 
 LIBRARY_ITEM_COMMANDS = [
     "music/albums/library_items",
@@ -485,8 +486,13 @@ async def test_v2_acceptance_confirm_without_elicitation_does_not_execute(
         )
     )
     assert schema["policy_mode"] == "confirm"
-    with pytest.raises(ToolError, match="requires confirmation"):
+    # FastMCP 4.2.9 negotiates the 2026-07-28 guard channel: a client without
+    # an elicitation handler refuses the embedded request with MCPError instead
+    # of the legacy server-side ToolError. Either way the command must not run.
+    with pytest.raises((ToolError, MCPError)) as exc_info:
         await call_ma(confirm_live_client, "fastmcp/debug/health", {})
+    message = str(exc_info.value).lower()
+    assert "requires confirmation" in message or "elicitation not supported" in message
 
 
 @pytest.mark.integration

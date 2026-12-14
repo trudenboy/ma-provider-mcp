@@ -48,6 +48,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         from ._init_helpers import _current_external_base_url  # noqa: PLC0415
         from .config import build_config_entries  # noqa: PLC0415
         from .constants import (  # noqa: PLC0415
+            CONF_CONNECT_EXTERNAL_URL,
             CONF_DEFAULT_POLICY,
             CONF_MANUAL_TOKEN_IDS,
             CONF_MOUNT_PATH,
@@ -57,6 +58,12 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
 
         tokens = await current_user_mcp_tokens(self.mass)
         external_base_url = _current_external_base_url(self.mass)
+        if not external_base_url:
+            configured = self.get_config_value(CONF_CONNECT_EXTERNAL_URL)
+            if isinstance(configured, str) and configured.strip().lower().startswith(
+                ("http://", "https://")
+            ):
+                external_base_url = configured.strip().rstrip("/")
         default_policy = str(self.get_config_value(CONF_DEFAULT_POLICY) or "") or None
         return build_config_entries(
             self.mass,
@@ -83,7 +90,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
 
             page_url = self._provider_page_url()
             if page_url is not None:
-                return ConfigActionResult(open_url=page_url)
+                return self._action_open_url_result(page_url)
             url = await _dispatch_open_connect(
                 self.mass,
                 {
@@ -97,7 +104,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                     translation_key="connect_wizard_unavailable",
                     translation_owner=self.translation_owner,
                 )
-            return ConfigActionResult(open_url=url)
+            return self._action_open_url_result(url)
         if action in {"reset_policy_modes", "reset_token_overrides"}:
             from music_assistant_models.config_entries import ConfigActionResult  # noqa: PLC0415
 
@@ -307,8 +314,15 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         if not isinstance(relative, str) or not relative:
             return None
         from ._init_helpers import _current_external_base_url  # noqa: PLC0415
+        from .constants import CONF_CONNECT_EXTERNAL_URL  # noqa: PLC0415
 
         base = _current_external_base_url(self.mass)
+        if not base:
+            configured = self.get_config_value(CONF_CONNECT_EXTERNAL_URL)
+            if isinstance(configured, str) and configured.strip().lower().startswith(
+                ("http://", "https://")
+            ):
+                base = configured.strip().rstrip("/")
         if not base:
             server_external = getattr(self.mass.webserver, "external_url", None)
             if isinstance(server_external, str) and server_external.strip().lower().startswith(
@@ -320,6 +334,30 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         if not base:
             return None
         return f"{base}/{relative.lstrip('/')}"
+
+    def _action_open_url_result(self, url: str) -> ConfigActionResult:
+        """Return an action result, guarding community providers against insecure URLs."""
+        from urllib.parse import urlsplit  # noqa: PLC0415
+
+        from music_assistant_models.config_entries import ConfigActionResult  # noqa: PLC0415
+        from music_assistant_models.enums import ProviderTier  # noqa: PLC0415
+
+        tier = getattr(getattr(self, "manifest", None), "tier", None)
+        is_community = tier == ProviderTier.COMMUNITY or str(tier).lower() == "community"
+        if is_community and urlsplit(url).scheme.lower() != "https":
+            LOGGER.warning(
+                "Connect Wizard: not returning non-HTTPS open_url for community provider"
+            )
+            return ConfigActionResult(
+                message=(
+                    "The Connect Wizard cannot open directly over a non-HTTPS address "
+                    "from a community provider. Open the MCP Connect Wizard from the "
+                    "Music Assistant Extras menu, or configure an HTTPS external URL."
+                ),
+                translation_key="open_connect_https_required",
+                translation_owner=self.translation_owner,
+            )
+        return ConfigActionResult(open_url=url)
 
     async def _reset_policy(self, action: str) -> str:
         """Apply one bulk policy reset action and return its human-readable result."""
