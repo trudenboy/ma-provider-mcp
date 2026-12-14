@@ -21,7 +21,12 @@ from fastmcp.server.auth import AccessToken
 from music_assistant_models.auth import AuthProviderType, Scope, User, UserRole
 from music_assistant_models.config_entries import ConfigActionResult, ConfigEntry
 from music_assistant_models.enums import ConfigEntryType
-from music_assistant_models.errors import InsufficientPermissions, UserNotFoundError
+from music_assistant_models.errors import (
+    InsufficientPermissions,
+    InvalidDataError,
+    PlayerUnavailableError,
+    UserNotFoundError,
+)
 
 from provider import dynamic_serialization, meta_discovery
 from provider.capabilities import Capability
@@ -1373,6 +1378,73 @@ async def test_empty_upstream_exception_names_type_and_command() -> None:
             max_items=None,
             ctx=MagicMock(),
         )
+
+
+async def test_typed_music_assistant_error_reaches_client() -> None:
+    """Music Assistant's typed operational errors keep their code and message."""
+
+    async def say(text: str) -> None:
+        if not text:
+            raise InvalidDataError("text must not be empty")
+
+    adapter = _real_adapter(_handler("yandex_station/say", say))
+    with pytest.raises(ToolError) as error:
+        await adapter.call(
+            "ma_api:yandex_station/say",
+            {"text": ""},
+            response_mode="compact",
+            fields=None,
+            max_items=None,
+            ctx=MagicMock(),
+        )
+
+    assert str(error.value) == "[invalid_data] text must not be empty"
+
+
+async def test_typed_music_assistant_error_uses_instance_translation_key() -> None:
+    """A provider-overridden translation key becomes the stable public error code."""
+
+    async def command(player_id: str) -> None:
+        raise PlayerUnavailableError(
+            f"Player {player_id} is not a Yandex Station",
+            translation_key="yandex_station_unsupported_player",
+        )
+
+    adapter = _real_adapter(_handler("yandex_station/command", command))
+    with pytest.raises(ToolError) as error:
+        await adapter.call(
+            "ma_api:yandex_station/command",
+            {"player_id": "kitchen"},
+            response_mode="compact",
+            fields=None,
+            max_items=None,
+            ctx=MagicMock(),
+        )
+
+    assert str(error.value) == (
+        "[yandex_station_unsupported_player] Player kitchen is not a Yandex Station"
+    )
+
+
+async def test_untyped_exception_stays_masked() -> None:
+    """Exception text from arbitrary failures never reaches the MCP client."""
+
+    async def boom() -> None:
+        raise RuntimeError("secret-token-value")
+
+    adapter = _real_adapter(_handler("music/search", boom))
+    with pytest.raises(ToolError) as error:
+        await adapter.call(
+            "ma_api:music/search",
+            {},
+            response_mode="compact",
+            fields=None,
+            max_items=None,
+            ctx=MagicMock(),
+        )
+
+    assert str(error.value) == "[execution_failed] Command execution failed"
+    assert "secret-token-value" not in str(error.value)
 
 
 async def test_adapter_hides_catalog_when_mcp_auth_is_disabled() -> None:

@@ -20,6 +20,7 @@ from music_assistant_models.auth import AuthProviderType, Scope
 from music_assistant_models.errors import (
     AuthenticationRequired,
     InsufficientPermissions,
+    MusicAssistantError,
     UserNotFoundError,
 )
 from music_assistant_models.translations import TRANSLATION_RESOLVER
@@ -64,7 +65,7 @@ from .dynamic_signatures import (
     UnsupportedSignatureError,
     compile_signature,
 )
-from .errors import ToolFailureCode, tool_failure
+from .errors import ToolFailureCode, operational_failure, tool_failure
 from .performance import PerformanceTracker
 from .policy import PolicyMode, PolicySnapshot
 from .target_filters import (
@@ -540,6 +541,10 @@ class DynamicAPIAdapter:
                 ToolFailureCode.NOT_FOUND_OR_FORBIDDEN,
                 "Tool was not found or is not permitted",
             ) from exc
+        except MusicAssistantError as exc:
+            if execution_started:
+                self._audit_execution(invocation, "execution.failed", impersonating=impersonating)
+            raise operational_failure(exc) from exc
         except Exception as exc:
             if execution_started:
                 self._audit_execution(invocation, "execution.failed", impersonating=impersonating)
