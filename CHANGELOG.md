@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Confirm-policy commands and impersonation confirmations now work on
   2026-07-28 sessionless MCP clients through the multi-round
   `InputRequiredResult` channel instead of failing with a confirmation error.
+- Playlist search is discoverable through the `library_search_playlists` alias;
+  it uses the canonical `music/search` command with `media_types` including
+  `playlist`.
 
 ### Fixed
 - Catalog health diagnostics now separate deliberately excluded handlers

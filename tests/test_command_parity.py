@@ -24,6 +24,7 @@ _PROFILE_BASELINE = {
     "library_search_tracks": "music/search",
     "library_search_albums": "music/search",
     "library_search_artists": "music/search",
+    "library_search_playlists": "music/search",
     "library_list_library_tracks": "music/tracks/library_items",
     "library_list_library_albums": "music/albums/library_items",
     "library_list_library_artists": "music/artists/library_items",
