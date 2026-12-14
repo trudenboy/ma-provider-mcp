@@ -27,9 +27,7 @@ Every push and pull request triggers two parallel jobs via `test.yml`:
 | `test-*` | Runs pytest with coverage, uploads report to Codecov |
 | `lint-*` | Runs ruff, mypy, codespell, pre-commit |
 
-
-Tests run against `trudenboy/ma-server@dev` (plugin-enabled fork — full CI with ruff + mypy).
-
+Tests run against the official `music-assistant/server@dev` (full CI with ruff + mypy).
 
 ## Tools
 

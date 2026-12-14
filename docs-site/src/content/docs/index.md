@@ -28,6 +28,21 @@ Provider created and maintained by [TrudenBoy](https://github.com/TrudenBoy).
 
 
 
+## Installation
+
+
+The provider is distributed through the [Music Assistant Community Catalog](https://github.com/music-assistant/community-catalog) and is available in Music Assistant 2.11+ (including the beta and nightly channels).
+
+1. Sign in to Music Assistant as an administrator and open **Settings → Marketplace**.
+2. Enable the community catalog: click **Enable** on the card at the bottom of the **Discover** tab, or **Enable the community catalog** in the ⋮ menu, and confirm the warning.
+3. Open the **Plugins** tab, find **FastMCP Server** (marked **Community**) and click **Add** (or use **Settings → Plugins → Add**).
+4. Confirm the installation and follow the setup instructions.
+
+> If the provider was previously set up in Music Assistant, updating installs it from the community catalog automatically and keeps its settings — even when the community catalog is switched off.
+
+
+
+
 
 ## Setup
 
