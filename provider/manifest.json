@@ -10,7 +10,7 @@
     "[FastMCP](https://github.com/jlowin/fastmcp)",
     "[Model Context Protocol](https://modelcontextprotocol.io/)"
   ],
-  "requirements": ["fastmcp==4.1.3"],
+  "requirements": ["fastmcp==4.2.9"],
   "documentation": "https://trudenboy.github.io/ma-provider-mcp/",
   "page": {
     "label": "MCP Connect Wizard",
