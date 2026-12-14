@@ -168,6 +168,9 @@
   "errors": {
     "connect_wizard_unavailable": "The Connect Wizard could not be opened; check the provider logs."
   },
+  "config_actions": {
+    "open_connect_https_required": "The Connect Wizard cannot open directly over a non-HTTPS address from a community provider. Open the MCP Connect Wizard from the Music Assistant Extras menu, or configure an HTTPS external URL."
+  },
   "manifest": {
     "description": "The extended, community maintained MCP server, with its own token policies, a connect wizard for AI clients and the full Music Assistant command catalog."
   },

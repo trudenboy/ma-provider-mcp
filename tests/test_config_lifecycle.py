@@ -142,6 +142,86 @@ async def test_open_connect_action_prefers_provider_page_url(
 
 
 @pytest.mark.asyncio
+async def test_open_connect_action_uses_configured_external_url_for_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The configured external URL is used for the Provider Page action URL."""
+    mass = MagicMock()
+    mass.open_provider_page = MagicMock(return_value="provider_page/sess123/")
+    provider = _provider(mass, _config())
+    provider.manifest = cast("Any", SimpleNamespace(domain="fastmcp_server", page=object()))
+    monkeypatch.setattr(
+        provider,
+        "get_config_value",
+        MagicMock(return_value="https://ha.example.com/api/hassio_ingress/token123"),
+    )
+    monkeypatch.setattr(
+        _init_helpers,
+        "_current_external_base_url",
+        lambda _mass: None,
+    )
+
+    result = await provider.handle_config_action("open_connect")
+
+    assert isinstance(result, ConfigActionResult)
+    assert result.open_url == (
+        "https://ha.example.com/api/hassio_ingress/token123/provider_page/sess123/"
+    )
+
+
+@pytest.mark.asyncio
+async def test_open_connect_action_guards_community_provider_http_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MA strips insecure action URLs for community providers, so return guidance instead."""
+    mass = MagicMock()
+    mass.open_provider_page = MagicMock(return_value="provider_page/sess123/")
+    provider = _provider(mass, _config())
+    provider.manifest = cast(
+        "Any",
+        SimpleNamespace(domain="fastmcp_server", page=object(), tier="community"),
+    )
+    monkeypatch.setattr(
+        _init_helpers,
+        "_current_external_base_url",
+        lambda _mass: "http://127.0.0.1:18095",
+    )
+
+    result = await provider.handle_config_action("open_connect")
+
+    assert isinstance(result, ConfigActionResult)
+    assert result.open_url is None
+    assert result.message is not None
+    assert "Extras menu" in result.message
+    assert result.translation_key == "open_connect_https_required"
+
+
+@pytest.mark.asyncio
+async def test_open_connect_action_keeps_community_provider_https_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An HTTPS Provider Page URL still opens directly for community providers."""
+    mass = MagicMock()
+    mass.open_provider_page = MagicMock(return_value="provider_page/sess123/")
+    provider = _provider(mass, _config())
+    provider.manifest = cast(
+        "Any",
+        SimpleNamespace(domain="fastmcp_server", page=object(), tier="community"),
+    )
+    monkeypatch.setattr(
+        _init_helpers,
+        "_current_external_base_url",
+        lambda _mass: "https://ma.example.com",
+    )
+
+    result = await provider.handle_config_action("open_connect")
+
+    assert isinstance(result, ConfigActionResult)
+    assert result.open_url == "https://ma.example.com/provider_page/sess123/"
+    assert result.translation_key is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("action", "expected_fragment"),
     [
