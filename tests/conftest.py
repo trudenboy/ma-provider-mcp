@@ -92,13 +92,17 @@ def build_aiohttp_app(fake_ws: FakeWebserver) -> Any:
     from aiohttp import web
 
     app = web.Application()
+    registered: set[tuple[str, str]] = set()
     for path, handler, method in fake_ws.routes:
         if path.endswith("/*"):
             stem = path[:-2]
-            app.router.add_route(method, stem, handler)
-            app.router.add_route(method, f"{stem}/{{tail:.*}}", handler)
-        else:
+            for route_path in (stem, f"{stem}/{{tail:.*}}"):
+                if (method, route_path) not in registered:
+                    app.router.add_route(method, route_path, handler)
+                    registered.add((method, route_path))
+        elif (method, path) not in registered:
             app.router.add_route(method, path, handler)
+            registered.add((method, path))
     return app
 
 
