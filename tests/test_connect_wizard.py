@@ -389,6 +389,32 @@ async def test_info_endpoint_shape(wizard_client: TestClient) -> None:
     assert "permissions" not in data
 
 
+async def test_info_endpoint_uses_ingress_aware_urls(
+    wizard_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The legacy wizard info payload also honours HA ingress forwarding headers."""
+    from provider.connect import handlers  # noqa: PLC0415
+
+    monkeypatch.setattr(handlers, "_is_request_via_ha_ingress", lambda _request: True)
+    resp = await wizard_client.get(
+        "/mcp/v1/connect/info",
+        headers={
+            "Origin": "http://localhost:8095",
+            "X-Forwarded-Host": "ha.example.com",
+            "X-Forwarded-Proto": "https",
+            "X-Ingress-Path": "/api/hassio_ingress/token123",
+        },
+    )
+    assert resp.status == 200
+    data = await resp.json()
+    assert data["mcp_url_advertised"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/mcp/v1"
+    )
+    assert data["wizard_url"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/mcp/v1/connect"
+    )
+
+
 async def test_info_exposes_only_default_profile(wizard_mass: MagicMock) -> None:
     """Connect metadata never exposes capability matrices or token overrides."""
     unmount = await mount_connect_wizard(
@@ -1195,6 +1221,50 @@ def test_detect_external_base_url_returns_none_without_match() -> None:
     mass.webserver.clients = clients
 
     assert _detect_external_base_url(mass, user) is None
+
+
+def test_detect_external_base_url_derives_from_client_request_headers() -> None:
+    """An ingress client's WS request headers reconstruct the public base URL."""
+    user = _matching_user()
+    request = SimpleNamespace(
+        headers={
+            "X-Forwarded-Host": "ha.example.com",
+            "X-Forwarded-Proto": "https",
+            "X-Ingress-Path": "/api/hassio_ingress/token123",
+        },
+        scheme="http",
+        host="internal-addon:8095",
+    )
+    mass = MagicMock()
+    mass.webserver.clients = [
+        SimpleNamespace(authenticated_user=user, base_url=None, request=request)
+    ]
+
+    assert _detect_external_base_url(mass, user) == (
+        "https://ha.example.com/api/hassio_ingress/token123"
+    )
+
+
+def test_detect_external_base_url_prefers_ingress_client() -> None:
+    """With several matching sessions, the HA ingress URL wins over other bases."""
+    user = _matching_user()
+    mass = MagicMock()
+    mass.webserver.clients = [
+        SimpleNamespace(
+            authenticated_user=user,
+            base_url="https://remote.example.com",
+            request=None,
+        ),
+        SimpleNamespace(
+            authenticated_user=user,
+            base_url="https://ha.example.com/api/hassio_ingress/token123",
+            request=None,
+        ),
+    ]
+
+    assert _detect_external_base_url(mass, user) == (
+        "https://ha.example.com/api/hassio_ingress/token123"
+    )
 
 
 def test_detect_external_base_url_handles_no_user() -> None:

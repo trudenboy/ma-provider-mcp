@@ -52,6 +52,7 @@ class WizardContext:
     trust_forwarded_proto: bool = False
     identity_binder: Callable[[str, str, str | None], None] | None = None
     token_mint_locks: dict[tuple[str, str], asyncio.Lock] = field(default_factory=dict)
+    external_base_url: str | None = None
 
 
 def _origin_guard(ctx: WizardContext, request: web.Request) -> web.Response | None:
@@ -225,13 +226,58 @@ def make_serve_page(_ctx: WizardContext) -> Callable[[web.Request], Any]:
     return handler
 
 
-def _build_info_payload(ctx: WizardContext) -> dict[str, Any]:
+def _valid_http_base(value: Any) -> str | None:
+    """Return a trimmed http(s) base URL, or None for invalid/non-string values."""
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip().rstrip("/")
+    return candidate if candidate.lower().startswith(("http://", "https://")) else None
+
+
+def _request_public_base_url(ctx: WizardContext, request: web.Request | None) -> str:
+    """Return the ingress-aware public base URL for wizard links."""
+    base_url = str(ctx.mass.webserver.base_url or "").rstrip("/")
+    if request is not None and _is_request_via_ha_ingress(request):
+        headers = request.headers
+        forwarded_host = str(headers.get("X-Forwarded-Host") or "").strip()
+        ingress_path = str(headers.get("X-Ingress-Path") or "").strip().rstrip("/")
+        if forwarded_host:
+            proto = str(
+                headers.get("X-Forwarded-Proto")
+                or headers.get("X-Forwarded-Scheme")
+                or request.scheme
+                or "http"
+            )
+            proto = proto.split(",", 1)[0].strip().lower()
+            if proto not in {"http", "https"}:
+                proto = "http"
+            ingress_base = _valid_http_base(f"{proto}://{forwarded_host}{ingress_path}")
+            if ingress_base:
+                return ingress_base
+    configured = _valid_http_base(ctx.external_base_url)
+    if configured:
+        return configured
+    external = _valid_http_base(getattr(ctx.mass.webserver, "external_url", None))
+    if external:
+        return external
+    return base_url
+
+
+def _build_info_payload(
+    ctx: WizardContext,
+    request: web.Request | None = None,
+    *,
+    page_path: str | None = None,
+) -> dict[str, Any]:
     """Build the wizard metadata payload shared by legacy routes and Provider Pages."""
     base_url = str(ctx.mass.webserver.base_url or "").rstrip("/")
+    public_base = _request_public_base_url(ctx, request)
     mount = "/" + ctx.mount_path.strip("/")
     loopback = _loopback_url(base_url) + mount
-    advertised = (base_url + mount) if base_url else loopback
+    advertised = (public_base + mount) if public_base else loopback
     well_known = "/.well-known/oauth-protected-resource" + mount
+    wizard_path = page_path if page_path is not None else f"{mount}/connect"
+    wizard_url = f"{public_base}{wizard_path}" if public_base else wizard_path
 
     try:
         profile = str(ctx.default_profile_provider())
@@ -243,6 +289,7 @@ def _build_info_payload(ctx: WizardContext) -> dict[str, Any]:
         "mount_path": ctx.mount_path,
         "mcp_url_loopback": loopback,
         "mcp_url_advertised": advertised,
+        "wizard_url": wizard_url,
         "default_policy": {"profile": profile},
         "clients": clients_to_json(),
         "well_known_url": well_known,
@@ -258,7 +305,7 @@ def make_info(ctx: WizardContext) -> Callable[[web.Request], Any]:
             return guard
 
         return web.json_response(
-            _build_info_payload(ctx),
+            _build_info_payload(ctx, request),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -500,7 +547,12 @@ async def handle_connect_page_request(
         if request.method != "GET":
             return web.Response(status=405, text="Method Not Allowed")
         user = get_current_user()
-        payload = _build_info_payload(ctx)
+        page_path = request.path
+        if subpath and page_path.endswith(subpath):
+            page_path = page_path[: -len(subpath)]
+        if not page_path.endswith("/"):
+            page_path += "/"
+        payload = _build_info_payload(ctx, request, page_path=page_path)
         payload["authenticated"] = user is not None and bool(getattr(user, "enabled", True))
         if user is not None:
             payload["user"] = _public_user(user)

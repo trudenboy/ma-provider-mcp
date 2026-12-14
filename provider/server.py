@@ -11,6 +11,7 @@ from .audit import NO_TOKEN_CLIENT_ID
 from .auth import LOOKUP_FAILURE_CLIENT_ID
 from .capabilities import Capability
 from .constants import (
+    CONF_CONNECT_EXTERNAL_URL,
     CONF_ENFORCE_AUDIENCE,
     CONF_EXTRA_ALLOWED_ORIGINS,
     CONF_MOUNT_PATH,
@@ -293,6 +294,8 @@ class MCPServerRuntime:
                 identity_binder=lambda bearer, user_id, token_id: self._token_identities.bind(
                     bearer, user_id=user_id, token_id=token_id
                 ),
+                external_base_url=str(self._config.get_value(CONF_CONNECT_EXTERNAL_URL) or "")
+                or None,
             )
         # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
         except Exception:  # noqa: BLE001 - Connect Wizard mount failure must not block MCP startup

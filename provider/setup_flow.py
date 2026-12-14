@@ -10,6 +10,7 @@ from ._init_helpers import _dispatch_open_connect
 from .config import build_config_entries
 from .connect import mount_connect_wizard
 from .constants import (
+    CONF_CONNECT_EXTERNAL_URL,
     CONF_EXTRA_ALLOWED_ORIGINS,
     CONF_MOUNT_PATH,
     CONF_TRUST_FORWARDED_PROTO,
@@ -45,6 +46,7 @@ async def run_setup(session: SetupSession) -> None:
             ),
             extra_origins_csv=str(values.get(CONF_EXTRA_ALLOWED_ORIGINS) or ""),
             trust_forwarded_proto=bool(values.get(CONF_TRUST_FORWARDED_PROTO)),
+            external_base_url=str(values.get(CONF_CONNECT_EXTERNAL_URL) or "") or None,
         )
     try:
         wizard_url = await _dispatch_open_connect(

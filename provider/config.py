@@ -47,9 +47,16 @@ def build_config_entries(
     tokens: Iterable[Any] = (),
     manual_token_ids: Iterable[str] = (),
     stored_value_provider: Callable[[str], Any] | None = None,
+    external_base_url: str | None = None,
 ) -> tuple[ConfigEntry, ...]:
     """Return endpoint, resource, prompt, and dynamic v2 policy entries."""
     base_url = mass.webserver.base_url.rstrip("/")
+    for candidate in (external_base_url, getattr(mass.webserver, "external_url", None)):
+        if isinstance(candidate, str) and candidate.strip().lower().startswith(
+            ("http://", "https://")
+        ):
+            base_url = candidate.strip().rstrip("/")
+            break
     mount_path = "/" + mount_path.strip("/")
     info_label = (
         f"MCP endpoint: {base_url}{mount_path}\n"

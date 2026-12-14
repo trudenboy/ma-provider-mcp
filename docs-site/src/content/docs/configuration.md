@@ -25,6 +25,15 @@ Products that only accept OAuth for remote connectors, including Claude Desktop
 Chat/Cowork and ChatGPT custom connectors, are intentionally not offered by this
 static-token wizard.
 
+### Home Assistant add-on ingress
+
+Music Assistant's Extras menu opens Provider Pages through MA's home-network
+address when the add-on is accessed through Home Assistant ingress, so the page
+URL itself can point at the internal MA address. Use **Open Connect Wizard** in
+the provider settings for an ingress-aware link, or configure MA's External URL
+(or the provider's `connect_external_url` setting) so links and advertised MCP
+URLs generated inside the wizard use the ingress address.
+
 ## Discovery
 
 Use `include_top_schema: true` only with a non-empty `search_tools` query and without a

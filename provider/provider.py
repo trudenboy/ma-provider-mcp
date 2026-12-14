@@ -53,12 +53,27 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         from .policy_config import current_user_mcp_tokens  # noqa: PLC0415
 
         tokens = await current_user_mcp_tokens(self.mass)
+        external_base_url: str | None = None
+        try:
+            from music_assistant.controllers.webserver.helpers.auth_middleware import (  # noqa: PLC0415
+                get_current_user,
+            )
+
+            from ._init_helpers import _detect_external_base_url  # noqa: PLC0415
+
+            current_user = get_current_user()
+            if current_user is not None:
+                external_base_url = _detect_external_base_url(self.mass, current_user)
+        # ma-allow: MA002 URL display falls back to base_url without a user context
+        except Exception:  # noqa: BLE001 - optional URL detection for the info label
+            LOGGER.debug("Connect Wizard: external base URL detection failed", exc_info=True)
         return build_config_entries(
             self.mass,
             str(self.get_config_value(CONF_MOUNT_PATH, DEFAULT_MOUNT_PATH)),
             tokens=tokens,
             manual_token_ids=self.get_config_value(CONF_MANUAL_TOKEN_IDS, []) or (),
             stored_value_provider=self._raw_policy_value,
+            external_base_url=external_base_url,
         )
 
     async def handle_config_action(
@@ -198,6 +213,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         """Build a Connect Wizard context backed by the active runtime when running."""
         from .connect import WizardContext  # noqa: PLC0415
         from .constants import (  # noqa: PLC0415
+            CONF_CONNECT_EXTERNAL_URL,
             CONF_MOUNT_PATH,
             CONF_TRUST_FORWARDED_PROTO,
             DEFAULT_MOUNT_PATH,
@@ -228,6 +244,7 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             trust_forwarded_proto=bool(self.get_config_value(CONF_TRUST_FORWARDED_PROTO, False)),
             identity_binder=identity_binder,
             token_mint_locks=self._wizard_token_mint_locks,
+            external_base_url=str(self.get_config_value(CONF_CONNECT_EXTERNAL_URL) or "") or None,
         )
 
     def _resolve_command_policy(self, bearer_token: str | None) -> Any:
