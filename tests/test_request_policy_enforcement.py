@@ -14,6 +14,7 @@ import pytest
 from fastmcp import Client, Context, FastMCP
 from fastmcp.exceptions import McpError, ToolError
 from fastmcp.server.auth import AccessToken
+from mcp.types import ElicitRequest, ElicitRequestFormParams, ElicitResult, InputRequiredResult
 from music_assistant_models.auth import Scope
 from music_assistant_models.config_entries import ConfigEntry
 from music_assistant_models.enums import ConfigEntryType
@@ -25,7 +26,7 @@ from provider.execution import (
     _CALL_TIMEOUT_SECONDS,
     DynamicAPIAdapter,
 )
-from provider.meta_discovery import MetaDiscoveryService
+from provider.meta_discovery import MetaDiscoveryService, register_meta_discovery
 from provider.middleware import TagFilterMiddleware
 from provider.policy import (
     PolicyMode,
@@ -509,8 +510,8 @@ async def test_confirmation_decline_and_unsupported_errors_are_exact_and_actiona
     assert called is False
 
 
-async def test_confirmation_on_sessionless_connection_is_actionable() -> None:
-    """A client on a protocol without server-initiated elicitation gets the operator remedy."""
+async def test_confirmation_on_sessionless_connection_returns_input_required() -> None:
+    """A 2026-07-28 client gets an InputRequiredResult instead of an imprecise error."""
     called = False
 
     async def search() -> None:
@@ -531,26 +532,335 @@ async def test_confirmation_on_sessionless_connection_is_actionable() -> None:
                 "elicitation via server-initiated requests is unavailable on 2026-07-28 "
                 "connections."
             )
-        )
+        ),
+        input_responses=None,
+        request_state=None,
     )
-    with pytest.raises(ToolError) as exc_info:
+    result = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", sessionless),
+    )
+    assert isinstance(result, InputRequiredResult)
+    assert result.request_state
+    assert result.input_requests is not None
+    request = result.input_requests["confirmation"]
+    assert isinstance(request, ElicitRequest)
+    assert isinstance(request.params, ElicitRequestFormParams)
+    assert "query:library" in request.params.message
+    assert request.params.requested_schema == {
+        "type": "object",
+        "properties": {"value": {"title": "Value", "type": "boolean"}},
+        "required": ["value"],
+    }
+    assert called is False
+    assert [record.outcome for record in records] == ["confirmation.requested"]
+
+
+async def test_sessionless_confirmation_accepts_on_retry() -> None:
+    """A client answer echoed with the request state resumes and executes the call."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    records: list[Any] = []
+    token = AccessToken(token="confirm", client_id="id-confirm", scopes=[])
+    adapter = _adapter(
+        [_handler("music/search", search)],
+        current_token=[token],
+        policies={"confirm": _custom(query__library=PolicyMode.CONFIRM)},
+        audit_sink=records.append,
+    )
+    ctx = SimpleNamespace(
+        elicit=AsyncMock(side_effect=NotImplementedError),
+        input_responses=None,
+        request_state=None,
+        _is_modern_protocol=lambda: True,
+    )
+    first = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+    assert isinstance(first, InputRequiredResult)
+
+    ctx.input_responses = {
+        "confirmation": ElicitResult(action="accept", content={"value": True}),
+    }
+    ctx.request_state = first.request_state
+    envelope = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+
+    assert called is True
+    assert isinstance(envelope, dict)
+    assert envelope["data"] == "ok"
+    assert [record.outcome for record in records] == [
+        "confirmation.requested",
+        "confirmation.accepted",
+    ]
+
+
+async def test_sessionless_confirmation_decline_cancels() -> None:
+    """A declined multi-round confirmation never executes and maps to operation_cancelled."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    records: list[Any] = []
+    token = AccessToken(token="confirm", client_id="id-confirm", scopes=[])
+    adapter = _adapter(
+        [_handler("music/search", search)],
+        current_token=[token],
+        policies={"confirm": _custom(query__library=PolicyMode.CONFIRM)},
+        audit_sink=records.append,
+    )
+    ctx = SimpleNamespace(
+        elicit=AsyncMock(side_effect=NotImplementedError),
+        input_responses=None,
+        request_state=None,
+        _is_modern_protocol=lambda: True,
+    )
+    first = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+    assert isinstance(first, InputRequiredResult)
+    ctx.input_responses = {"confirmation": ElicitResult(action="decline")}
+    ctx.request_state = first.request_state
+    with pytest.raises(ToolError, match=r"\[operation_cancelled\]"):
         await adapter.call(
             "ma_api:music/search",
             {},
             response_mode="compact",
             fields=None,
             max_items=None,
-            ctx=cast("Context", sessionless),
+            ctx=cast("Context", ctx),
         )
-    message = str(exc_info.value)
-    assert "query:library" in message
-    assert "Allow" in message
-    assert "elicitation-capable client" in message
     assert called is False
     assert [record.outcome for record in records] == [
         "confirmation.requested",
-        "confirmation.unsupported",
+        "confirmation.declined",
     ]
+
+
+async def test_impersonation_confirmation_uses_input_required_on_sessionless_client() -> None:
+    """Impersonation confirmation is covered by the same multi-round channel."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    token = AccessToken(token="trusted", client_id="id-trusted", scopes=[])
+    handler = _handler("music/search", search, allow_impersonation=True)
+    adapter = _adapter(
+        [handler],
+        current_token=[token],
+        policies={"trusted": _custom(query__library=PolicyMode.ALLOW)},
+    )
+    target = SimpleNamespace(
+        user_id="target",
+        enabled=True,
+        role="user",
+        player_filter=[],
+        provider_filter=[],
+    )
+
+    async def resolve(*_args: Any, **_kwargs: Any) -> Any:
+        return target
+
+    cast("Any", adapter)._resolve_impersonated_user = resolve
+    ctx = SimpleNamespace(
+        elicit=AsyncMock(side_effect=NotImplementedError),
+        input_responses=None,
+        request_state=None,
+        _is_modern_protocol=lambda: True,
+    )
+    first = await adapter.call(
+        "ma_api:music/search",
+        {"user": "target"},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+    assert isinstance(first, InputRequiredResult)
+    assert first.input_requests is not None
+    request = first.input_requests["confirmation"]
+    assert isinstance(request, ElicitRequest)
+    assert isinstance(request.params, ElicitRequestFormParams)
+    message = request.params.message
+    assert "impersonation of another user" in message
+    assert "query:library" not in message
+    assert called is False
+
+    ctx.input_responses = {
+        "confirmation": ElicitResult(action="accept", content={"value": True}),
+    }
+    ctx.request_state = first.request_state
+    envelope = cast(
+        "dict[str, Any]",
+        await adapter.call(
+            "ma_api:music/search",
+            {"user": "target"},
+            response_mode="compact",
+            fields=None,
+            max_items=None,
+            ctx=cast("Context", ctx),
+        ),
+    )
+    assert envelope["data"] == "ok"
+    assert called is True
+
+
+async def test_sessionless_confirmation_rejects_mismatched_request_state() -> None:
+    """A response carrying another round's state is never trusted or executed."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    token = AccessToken(token="confirm", client_id="id-confirm", scopes=[])
+    adapter = _adapter(
+        [_handler("music/search", search)],
+        current_token=[token],
+        policies={"confirm": _custom(query__library=PolicyMode.CONFIRM)},
+    )
+    ctx = SimpleNamespace(
+        elicit=AsyncMock(side_effect=NotImplementedError),
+        input_responses=None,
+        request_state=None,
+        _is_modern_protocol=lambda: True,
+    )
+    first = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+    assert isinstance(first, InputRequiredResult)
+
+    ctx.input_responses = {
+        "confirmation": ElicitResult(action="accept", content={"value": True}),
+    }
+    ctx.request_state = "tampered-state"
+    second = await adapter.call(
+        "ma_api:music/search",
+        {},
+        response_mode="compact",
+        fields=None,
+        max_items=None,
+        ctx=cast("Context", ctx),
+    )
+    assert isinstance(second, InputRequiredResult)
+    assert called is False
+
+
+async def test_impersonation_unsupported_message_names_impersonation() -> None:
+    """Legacy clients without elicitation get an impersonation-specific error."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    token = AccessToken(token="trusted", client_id="id-trusted", scopes=[])
+    handler = _handler("music/search", search, allow_impersonation=True)
+    adapter = _adapter(
+        [handler],
+        current_token=[token],
+        policies={"trusted": _custom(query__library=PolicyMode.ALLOW)},
+    )
+    target = SimpleNamespace(
+        user_id="target",
+        enabled=True,
+        role="user",
+        player_filter=[],
+        provider_filter=[],
+    )
+
+    async def resolve(*_args: Any, **_kwargs: Any) -> Any:
+        return target
+
+    cast("Any", adapter)._resolve_impersonated_user = resolve
+    legacy = SimpleNamespace(elicit=AsyncMock(side_effect=NotImplementedError))
+    with pytest.raises(ToolError) as error:
+        await adapter.call(
+            "ma_api:music/search",
+            {"user": "target"},
+            response_mode="compact",
+            fields=None,
+            max_items=None,
+            ctx=cast("Context", legacy),
+        )
+    assert called is False
+    message = str(error.value)
+    assert "Impersonation" in message
+    assert "query:library" not in message
+
+
+async def test_modern_client_completes_confirmation_round_trip_end_to_end() -> None:
+    """The FastMCP 2026-07-28 client auto-answers the guard result and sees success."""
+    called = False
+
+    async def search() -> str:
+        nonlocal called
+        called = True
+        return "ok"
+
+    token = AccessToken(token="confirm", client_id="id-confirm", scopes=[])
+    adapter = _adapter(
+        [_handler("music/search", search)],
+        current_token=[token],
+        policies={"confirm": _custom(query__library=PolicyMode.CONFIRM)},
+    )
+    mcp = FastMCP("confirmation-test")
+    register_meta_discovery(mcp, dynamic_adapter=adapter)
+    prompts: list[str] = []
+
+    async def answer(message: str, response_type: Any, params: Any, context: Any) -> bool:
+        del response_type, params, context
+        prompts.append(message)
+        return True
+
+    async with Client(mcp, elicitation_handler=answer) as client:
+        result = await client.call_tool(
+            "call_tool",
+            {"name": "ma_api:music/search", "arguments": {}},
+        )
+    assert called is True
+    assert result.structured_content is not None
+    assert result.structured_content["data"] == "ok"
+    assert len(prompts) == 1
+    assert "query:library" in prompts[0]
 
 
 @pytest.mark.parametrize("revoked", ["policy", "scope", "target"])

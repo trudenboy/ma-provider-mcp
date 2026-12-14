@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from fastmcp import Context  # noqa: TC002  -- FastMCP resolves injected annotations at runtime.
 from fastmcp.exceptions import NotFoundError, ResourceError, ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import InputRequiredResult, ToolAnnotations
 from pydantic import WithJsonSchema
 
 from .catalog import (
@@ -127,7 +127,7 @@ class DynamicAdapter(Protocol):
         fields: list[str] | None,
         max_items: int | None,
         ctx: Context,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | InputRequiredResult:
         """Execute an entry and return its bounded envelope."""
 
 
@@ -482,7 +482,7 @@ def register_meta_discovery(
         | None = None,
         max_items: int | None = None,
         ctx: Context | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | InputRequiredResult:
         """
         Execute a canonical ``ma_api:*`` command found with ``search_tools``.
 

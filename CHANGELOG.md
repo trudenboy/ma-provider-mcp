@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.11] - 2026-12-14
 
+### Added
+- Confirm-policy commands and impersonation confirmations now work on
+  2026-07-28 sessionless MCP clients through the multi-round
+  `InputRequiredResult` channel instead of failing with a confirmation error.
+
 ### Fixed
 - Catalog health diagnostics now separate deliberately excluded handlers
   (aliases and unauthenticated transports) from genuine incompatible handlers,
@@ -19,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dynamic route alongside the wildcard route, so clients reach the MCP
   endpoint even on Music Assistant versions that do not prefix-match the bare
   stem.
+- Confirmation errors for impersonation now name impersonation instead of the
+  underlying capability.
 - Concurrent Connect Wizard requests for the same user and client now serialize
   the token deduplication and mint, so only one long-lived `MCP — <Client>`
   token can be created.
