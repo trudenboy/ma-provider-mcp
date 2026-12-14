@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   small identifying shape before fitting the byte budget, so a short player
   queue is returned in full instead of being cut to one item; full mode stays
   lossless.
+- The bare mount path (for example `/mcp/v1`) is now registered as its own
+  dynamic route alongside the wildcard route, so clients reach the MCP
+  endpoint even on Music Assistant versions that do not prefix-match the bare
+  stem.
 - Concurrent Connect Wizard requests for the same user and client now serialize
   the token deduplication and mint, so only one long-lived `MCP — <Client>`
   token can be created.

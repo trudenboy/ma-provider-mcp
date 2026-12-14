@@ -80,11 +80,14 @@ async def mount_into_mass(
             return web.Response(status=403, text="Forbidden Origin")
         return await _asgi_to_aiohttp(asgi_app, request, strip_prefix="")
 
-    unregister = mass.webserver.register_dynamic_route(f"{mount_path}/*", handler)
+    unregister_exact = mass.webserver.register_dynamic_route(mount_path, handler)
+    unregister_prefix = mass.webserver.register_dynamic_route(f"{mount_path}/*", handler)
 
     async def _unmount() -> None:
         with contextlib.suppress(Exception):
-            unregister()
+            unregister_exact()
+        with contextlib.suppress(Exception):
+            unregister_prefix()
         # Await shutdown so the caller (``MCPServerRuntime.stop``) doesn't
         # return — and the next ``start()`` doesn't begin — until the
         # ASGI lifespan task has drained. Previously this was a

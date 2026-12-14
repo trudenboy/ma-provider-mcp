@@ -134,6 +134,31 @@ async def test_get_method_reaches_asgi(method_echo_client: TestClient) -> None:
     assert (await resp.read()) == b"GET"
 
 
+async def test_mount_registers_exact_bare_path_route() -> None:
+    """The bare mount path has its own route, independent of MA prefix matching."""
+    from aiohttp import web  # noqa: PLC0415
+
+    ws = FakeWebserver()
+    mass = SimpleNamespace(webserver=ws)
+    unmount = await mount_into_mass(mass, _Mcp(_method_echo_asgi), mount_path="/mcp/v1")
+    try:
+        registered = {(path, method) for path, _handler, method in ws.routes}
+        assert ("/mcp/v1", "*") in registered
+        assert ("/mcp/v1/*", "*") in registered
+
+        exact_only = web.Application()
+        for path, handler, method in ws.routes:
+            if path == "/mcp/v1":
+                exact_only.router.add_route(method, path, handler)
+        async with TestClient(TestServer(exact_only)) as client:
+            resp = await client.post("/mcp/v1", headers={"Origin": "http://localhost:8095"})
+            assert resp.status == 200
+            assert (await resp.read()) == b"POST"
+    finally:
+        await unmount()
+    assert ws.routes == []
+
+
 async def test_bare_mount_path_without_trailing_slash_reaches_asgi(
     method_echo_client: TestClient,
 ) -> None:
