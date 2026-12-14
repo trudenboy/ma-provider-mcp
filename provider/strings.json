@@ -93,11 +93,37 @@
     },
     "setup_target_client": {
       "label": "AI client (optional)",
-      "description": "Preselect a client in the Connect Wizard. You can still switch clients there."
+      "description": "Preselect a client in the Connect Wizard. You can still switch clients there.",
+      "options": {
+        "wizard": "Choose in the wizard",
+        "claude-code": "Claude Code",
+        "cursor": "Cursor",
+        "opencode": "OpenCode",
+        "windsurf": "Windsurf / Devin",
+        "vscode": "VS Code (Copilot Chat)",
+        "github-copilot-cli": "GitHub Copilot CLI",
+        "codex-cli": "Codex CLI",
+        "gemini-cli": "Gemini CLI",
+        "cline": "Cline (VS Code)",
+        "roo-code": "Roo Code",
+        "zed": "Zed Editor",
+        "openclaw": "OpenClaw",
+        "openhands": "OpenHands CLI",
+        "hermes": "Hermes",
+        "custom": "Custom"
+      }
     },
     "setup_connect_action": {
       "label": "What would you like to do?",
-      "description": "The Connect Wizard timed out. Reopen it, finish setup now without a client, or show manual setup instructions."
+      "description": "The Connect Wizard timed out. Reopen it, finish setup now without a client, or show manual setup instructions.",
+      "options": {
+        "reopen": "Open the Connect Wizard again",
+        "skip": "Finish setup without connecting a client yet",
+        "manual": "Show manual setup instructions"
+      }
+    },
+    "setup_manual_instructions": {
+      "label": "Open the Connect Wizard URL on the device where you configure your MCP client, generate the client configuration, then save to finish setup."
     },
     "policy_token_suffixes": {
       "label": "Stored token policy references",

@@ -102,7 +102,7 @@ async def test_setup_collects_options_then_finishes_after_callback() -> None:
         client_entry = next(
             entry for entry in form_step.entries if entry.key == setup_flow.SETUP_CLIENT_KEY
         )
-        assert {option.value for option in client_entry.options} >= {"", "cursor"}
+        assert {option.value for option in client_entry.options} >= {"wizard", "cursor"}
 
         session.handle_submit(
             {
@@ -165,7 +165,7 @@ async def test_setup_timeout_can_finish_or_show_manual(
         await _wait_for(lambda: _step_matching(session, "form", "options"))
         session.handle_submit(
             {
-                setup_flow.SETUP_CLIENT_KEY: "",
+                setup_flow.SETUP_CLIENT_KEY: "wizard",
                 CONF_DEFAULT_POLICY: "Safe queries",
                 CONF_CONNECT_EXTERNAL_URL: "",
             }
@@ -231,7 +231,7 @@ async def test_setup_timeout_can_reopen_wizard(monkeypatch: pytest.MonkeyPatch) 
         await _wait_for(lambda: _step_matching(session, "form", "options"))
         session.handle_submit(
             {
-                setup_flow.SETUP_CLIENT_KEY: "",
+                setup_flow.SETUP_CLIENT_KEY: "wizard",
                 CONF_DEFAULT_POLICY: "Safe queries",
                 CONF_CONNECT_EXTERNAL_URL: "",
             }
