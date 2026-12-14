@@ -43,6 +43,8 @@ async def run_setup(session: SetupSession) -> None:
     values = _effective_values(session)
     answers = await session.form(_setup_form_entries(session.mass, values), step_id="options")
     client_id = str(answers.pop(SETUP_CLIENT_KEY, "") or "")
+    if client_id == "wizard":
+        client_id = ""
     setup_options = {
         key: answers[key]
         for key in (CONF_DEFAULT_POLICY, CONF_CONNECT_EXTERNAL_URL)
@@ -112,10 +114,10 @@ def _setup_form_entries(
         ConfigEntry(
             key=SETUP_CLIENT_KEY,
             type=ConfigEntryType.STRING,
-            default_value="",
+            default_value="wizard",
             options=[
-                ConfigValueOption(value="", title="Choose in the wizard"),
-                *[ConfigValueOption(value=client.id, title=client.label) for client in CLIENTS],
+                ConfigValueOption(value="wizard"),
+                *[ConfigValueOption(value=client.id) for client in CLIENTS],
             ],
             category="policy",
             required=False,
@@ -154,11 +156,9 @@ async def _choose_timeout_action(session: SetupSession) -> str:
                 type=ConfigEntryType.STRING,
                 default_value="reopen",
                 options=[
-                    ConfigValueOption(value="reopen", title="Open the Connect Wizard again"),
-                    ConfigValueOption(
-                        value="skip", title="Finish setup without connecting a client yet"
-                    ),
-                    ConfigValueOption(value="manual", title="Show manual setup instructions"),
+                    ConfigValueOption(value="reopen"),
+                    ConfigValueOption(value="skip"),
+                    ConfigValueOption(value="manual"),
                 ],
                 category="policy",
                 required=False,
@@ -177,10 +177,6 @@ async def _show_manual_instructions(session: SetupSession, wizard_url: str) -> N
             ConfigEntry(
                 key="setup_manual_instructions",
                 type=ConfigEntryType.LABEL,
-                label=(
-                    "Open the Connect Wizard URL on the device where you configure your MCP "
-                    "client, generate the client configuration, then save to finish setup."
-                ),
                 required=False,
             )
         ],
