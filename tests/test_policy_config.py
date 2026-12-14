@@ -246,14 +246,14 @@ def test_dynamic_entries_have_conditional_matrices_and_hashed_token_keys(
             by_key[policy_mode_key(capability)],
             by_key[policy_mode_key(capability, raw_id)],
         ):
-            assert entry.label is None
-            assert entry.description is None
-            assert entry.translation_key == "policy_capability"
-            assert entry.translation_params == [str(capability)]
+            assert entry.label
+            assert entry.label != str(capability)
+            assert entry.description
+            assert entry.translation_key is None
             assert [(option.value, option.title) for option in entry.options] == [
-                ("deny", None),
-                ("allow", None),
-                ("confirm", None),
+                ("deny", "Deny"),
+                ("allow", "Allow"),
+                ("confirm", "Confirm"),
             ]
 
 

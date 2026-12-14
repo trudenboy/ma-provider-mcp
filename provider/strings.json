@@ -6,7 +6,7 @@
     },
     "require_auth": {
       "label": "Require authentication",
-      "description": "Require a fresh, enabled Music Assistant user and token for MCP requests. Keep authentication enabled for normal operation."
+      "description": "Require a fresh, enabled Music Assistant user and token for MCP requests. Disabling authentication exposes every non-denied MCP command to anyone who can reach the endpoint."
     },
     "mount_path": {
       "label": "Mount path",
@@ -34,18 +34,25 @@
     },
     "policy_default": {
       "label": "Default policy",
-      "description": "Policy used when a token has no explicit override. Missing v2 configuration defaults to Safe queries. Select Custom and enable Advanced mode to edit individual capability modes.",
+      "description": "Policy used when a token has no explicit override. Missing v2 configuration defaults to Safe queries. Profiles are starting points; Deny blocks a capability, Allow runs it immediately and Confirm asks the client each call. Select Custom and enable Advanced mode to edit individual capability modes.",
       "options": {
         "Safe queries": "Safe queries",
         "Home control": "Home control",
         "Interactive admin": "Interactive admin",
         "Trusted": "Trusted",
         "Custom": "Custom (Advanced mode required)"
+      },
+      "option_descriptions": {
+        "Safe queries": "Read-only library, queue, player and metadata access. No playback, edits, deletes, debug or config access.",
+        "Home control": "Read access plus playback/volume/queue control and library edits; deletes require confirmation, debug and config stay denied.",
+        "Interactive admin": "Read and playback control; edits, deletes, debug and config changes require confirmation.",
+        "Trusted": "Every capability allowed without confirmation. Use only for fully trusted clients.",
+        "Custom": "Set each capability explicitly in the advanced matrix below."
       }
     },
     "policy_token": {
       "label": "{0}",
-      "description": "Select Custom and enable Advanced mode to edit individual capability modes.",
+      "description": "Token-specific override. Inherit follows the default policy; select Custom and enable Advanced mode to edit individual capability modes.",
       "options": {
         "Inherit": "Inherit",
         "Safe queries": "Safe queries",
@@ -53,6 +60,14 @@
         "Interactive admin": "Interactive admin",
         "Trusted": "Trusted",
         "Custom": "Custom (Advanced mode required)"
+      },
+      "option_descriptions": {
+        "Inherit": "Use the provider default policy.",
+        "Safe queries": "Read-only library, queue, player and metadata access. No playback, edits, deletes, debug or config access.",
+        "Home control": "Read access plus playback/volume/queue control and library edits; deletes require confirmation, debug and config stay denied.",
+        "Interactive admin": "Read and playback control; edits, deletes, debug and config changes require confirmation.",
+        "Trusted": "Every capability allowed without confirmation. Use only for fully trusted clients.",
+        "Custom": "Set each capability explicitly in the advanced matrix below."
       }
     },
     "policy_capability": {
@@ -67,6 +82,14 @@
     "policy_manual_token_ids": {
       "label": "Manual MCP token IDs",
       "description": "Optional Music Assistant token IDs to configure when they cannot be discovered for the current settings user. Token IDs are not bearer secrets."
+    },
+    "reset_policy_modes": {
+      "label": "Reset custom capability modes",
+      "description": "Set every custom per-capability mode (default and per-token) back to Deny. Profile selections are left untouched."
+    },
+    "reset_token_overrides": {
+      "label": "Reset token policy overrides",
+      "description": "Set every per-token policy selector back to Inherit so tokens follow the default policy again."
     },
     "policy_token_suffixes": {
       "label": "Stored token policy references",

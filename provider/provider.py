@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
@@ -44,8 +45,10 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return Config entries to configure this provider."""
+        from ._init_helpers import _current_external_base_url  # noqa: PLC0415
         from .config import build_config_entries  # noqa: PLC0415
         from .constants import (  # noqa: PLC0415
+            CONF_DEFAULT_POLICY,
             CONF_MANUAL_TOKEN_IDS,
             CONF_MOUNT_PATH,
             DEFAULT_MOUNT_PATH,
@@ -53,20 +56,8 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         from .policy_config import current_user_mcp_tokens  # noqa: PLC0415
 
         tokens = await current_user_mcp_tokens(self.mass)
-        external_base_url: str | None = None
-        try:
-            from music_assistant.controllers.webserver.helpers.auth_middleware import (  # noqa: PLC0415
-                get_current_user,
-            )
-
-            from ._init_helpers import _detect_external_base_url  # noqa: PLC0415
-
-            current_user = get_current_user()
-            if current_user is not None:
-                external_base_url = _detect_external_base_url(self.mass, current_user)
-        # ma-allow: MA002 URL display falls back to base_url without a user context
-        except Exception:  # noqa: BLE001 - optional URL detection for the info label
-            LOGGER.debug("Connect Wizard: external base URL detection failed", exc_info=True)
+        external_base_url = _current_external_base_url(self.mass)
+        default_policy = str(self.get_config_value(CONF_DEFAULT_POLICY) or "") or None
         return build_config_entries(
             self.mass,
             str(self.get_config_value(CONF_MOUNT_PATH, DEFAULT_MOUNT_PATH)),
@@ -74,6 +65,9 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             manual_token_ids=self.get_config_value(CONF_MANUAL_TOKEN_IDS, []) or (),
             stored_value_provider=self._raw_policy_value,
             external_base_url=external_base_url,
+            runtime_running=self._runtime is not None,
+            active_token_count=len(tokens),
+            default_policy=default_policy,
         )
 
     async def handle_config_action(
@@ -87,6 +81,9 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
             from ._init_helpers import _dispatch_open_connect  # noqa: PLC0415
             from .constants import CONF_CONNECT_EXTERNAL_URL, CONF_MOUNT_PATH  # noqa: PLC0415
 
+            page_url = self._provider_page_url()
+            if page_url is not None:
+                return ConfigActionResult(open_url=page_url)
             url = await _dispatch_open_connect(
                 self.mass,
                 {
@@ -101,6 +98,10 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
                     translation_owner=self.translation_owner,
                 )
             return ConfigActionResult(open_url=url)
+        if action in {"reset_policy_modes", "reset_token_overrides"}:
+            from music_assistant_models.config_entries import ConfigActionResult  # noqa: PLC0415
+
+            return ConfigActionResult(message=await self._reset_policy(action))
         return await super().handle_config_action(action)
 
     async def handle_page_request(self, request: web.Request, path: str) -> web.StreamResponse:
@@ -269,6 +270,66 @@ class MCPServerProvider(PluginProvider):  # type: ignore[misc, unused-ignore]
         from .audit import NO_TOKEN_CLIENT_ID  # noqa: PLC0415
 
         return NO_TOKEN_CLIENT_ID
+
+    def _provider_page_url(self) -> str | None:
+        """Return an ingress-aware URL for the provider page when MA supports pages."""
+        page = getattr(getattr(self, "manifest", None), "page", None)
+        open_page = getattr(self.mass, "open_provider_page", None)
+        if page is None or not callable(open_page):
+            return None
+        instance_id = str(getattr(self.config, "instance_id", "") or "")
+        if not instance_id:
+            return None
+        try:
+            relative = open_page(instance_id)
+        # ma-allow: MA002 fall back to the legacy wizard when the page cannot open
+        except Exception:  # noqa: BLE001 - fall back to the legacy wizard
+            LOGGER.debug("Connect Wizard: provider page unavailable", exc_info=True)
+            return None
+        if not isinstance(relative, str) or not relative:
+            return None
+        from ._init_helpers import _current_external_base_url  # noqa: PLC0415
+
+        base = _current_external_base_url(self.mass)
+        if not base:
+            server_external = getattr(self.mass.webserver, "external_url", None)
+            if isinstance(server_external, str) and server_external.strip().lower().startswith(
+                ("http://", "https://")
+            ):
+                base = server_external.strip().rstrip("/")
+            else:
+                base = str(getattr(self.mass.webserver, "base_url", "") or "").rstrip("/")
+        if not base:
+            return None
+        return f"{base}/{relative.lstrip('/')}"
+
+    async def _reset_policy(self, action: str) -> str:
+        """Apply one bulk policy reset action and return its human-readable result."""
+        from music_assistant_models.errors import ActionUnavailable  # noqa: PLC0415
+
+        from .config import reset_policy_values  # noqa: PLC0415
+
+        stored = getattr(getattr(self, "config", None), "values", None)
+        keys = [str(key) for key in stored] if isinstance(stored, Mapping) else []
+        updates = reset_policy_values(
+            keys,
+            reset_modes=action == "reset_policy_modes",
+            reset_overrides=action == "reset_token_overrides",
+        )
+        if not updates:
+            return "Nothing to reset: no matching custom policy values are configured."
+        save = getattr(getattr(self.mass, "config", None), "save_provider_config", None)
+        if not callable(save):
+            raise ActionUnavailable("Unable to save provider policy configuration")
+        domain = str(getattr(getattr(self, "manifest", None), "domain", "fastmcp_server"))
+        instance_id = str(getattr(self.config, "instance_id", "") or "")
+        try:
+            await save(domain, updates, instance_id=instance_id)
+        except Exception as err:
+            raise ActionUnavailable("Unable to reset provider policy configuration") from err
+        if action == "reset_policy_modes":
+            return f"Reset {len(updates)} custom capability mode(s) to Deny."
+        return f"Reset {len(updates)} token policy override(s) to Inherit."
 
     def _apply_policy_token_ids(self, token_ids: frozenset[str]) -> None:
         """Refresh event retention when authenticated token identities change."""

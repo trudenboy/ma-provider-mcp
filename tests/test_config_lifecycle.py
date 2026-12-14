@@ -118,6 +118,73 @@ async def test_open_connect_action_without_url_reports_failure(
 
 
 @pytest.mark.asyncio
+async def test_open_connect_action_prefers_provider_page_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With MA Provider Pages available, the action opens the ingress-aware page URL."""
+    mass = MagicMock()
+    mass.open_provider_page = MagicMock(return_value="provider_page/sess123/")
+    provider = _provider(mass, _config())
+    provider.manifest = cast("Any", SimpleNamespace(domain="fastmcp_server", page=object()))
+    monkeypatch.setattr(
+        _init_helpers,
+        "_current_external_base_url",
+        lambda _mass: "https://ha.example.com/api/hassio_ingress/token123",
+    )
+
+    result = await provider.handle_config_action("open_connect")
+
+    assert isinstance(result, ConfigActionResult)
+    assert result.open_url == (
+        "https://ha.example.com/api/hassio_ingress/token123/provider_page/sess123/"
+    )
+    mass.open_provider_page.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "expected_fragment"),
+    [
+        ("reset_policy_modes", "custom capability mode"),
+        ("reset_token_overrides", "token policy override"),
+    ],
+)
+async def test_reset_policy_actions_save_bulk_updates(action: str, expected_fragment: str) -> None:
+    """Bulk reset actions persist only the matching policy keys."""
+    mass = MagicMock()
+    mass.config.save_provider_config = AsyncMock()
+    config = _config()
+    config.instance_id = "fastmcp_server--1"
+    suffix = policy_token_suffix("token-1")
+    selector = f"policy_token_{suffix}"
+    token_mode = policy_mode_key(Capability.QUERY_LIBRARY, "token-1")
+    default_mode = policy_mode_key(Capability.QUERY_LIBRARY)
+    config.values = {
+        selector: MagicMock(),
+        token_mode: MagicMock(),
+        default_mode: MagicMock(),
+        "unrelated": MagicMock(),
+    }
+    provider = _provider(mass, config)
+
+    result = await provider.handle_config_action(action)
+
+    assert isinstance(result, ConfigActionResult)
+    assert result.message is not None
+    assert expected_fragment in result.message
+    mass.config.save_provider_config.assert_awaited_once()
+    domain, updates = mass.config.save_provider_config.await_args.args
+    assert domain == "fastmcp_server"
+    assert mass.config.save_provider_config.await_args.kwargs == {
+        "instance_id": "fastmcp_server--1"
+    }
+    if action == "reset_policy_modes":
+        assert updates == {token_mode: "deny", default_mode: "deny"}
+    else:
+        assert updates == {selector: "Inherit"}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "base_result", [None, ConfigActionResult(open_url="https://ma.example/result")]
 )
