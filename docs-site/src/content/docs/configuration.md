@@ -21,9 +21,20 @@ inside the same card. All methods for that application reuse one revocable
 The Custom card exposes the server name, selected URL, Streamable HTTP transport,
 and complete Bearer header for clients that are not listed explicitly.
 Roo Code is available with both global and `.roo/mcp.json` project methods.
-Products that only accept OAuth for remote connectors, including Claude Desktop
-Chat/Cowork and ChatGPT custom connectors, are intentionally not offered by this
-static-token wizard.
+Claude Desktop, Cowork, and Claude web are available through a custom connector
+using the API-key sign-in method (sent as `Authorization: Bearer`). Because
+Anthropic's cloud opens that connection, it needs a publicly reachable HTTPS URL
+on port 443; localhost, Loopback, and LAN URLs are not reachable from Claude's
+cloud. ChatGPT custom connectors are still omitted because they require OAuth
+or no authentication rather than a static Bearer token.
+
+The **Any AI agent** card provides a self-connect prompt (a dedicated `prompt`
+connection type): paste it into an agent that can inspect or edit its own MCP
+configuration and it will add the server and verify the connection. DeepSeek
+Harness is supported through its profile patch (`@deepseek-ai/dsh-mcp-client`),
+Devin Desktop/Devin CLI use their current config paths, OpenHands uses Agent
+Canvas with the legacy CLI kept as a fallback, and OpenCode uses its V2
+`mcp.servers` format.
 
 ### Setup and connection check
 

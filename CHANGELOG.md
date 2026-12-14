@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-15
+
+### Added
+- Added a universal **Any AI agent** connection card with a new self-connect
+  prompt connection type that lets any capable agent configure its own MCP
+  client and verify the Music Assistant server.
+- Added Connect Wizard presets for Google Antigravity, Claude Desktop/Cowork/web
+  custom connectors (API key sent as Authorization: Bearer, public HTTPS
+  required), Kilo Code, and DeepSeek Harness profile patches.
+- Client cards are now grouped from catalogue metadata supplied by the server,
+  so newly added clients no longer fall into a hard-coded Custom group.
+
+### Changed
+- Updated the OpenCode preset to the V2 `mcp.servers` format with `oauth:false`
+  and added an `opencode mcp add` CLI method.
+- Reworked the Hermes setup (interactive CLI flow and `.env`-referenced YAML),
+  made OpenHands Agent Canvas the primary method with the legacy CLI retained,
+  and replaced the old Windsurf/Devin paths with Devin Desktop and Devin CLI
+  configuration methods.
+- Marked Gemini CLI as legacy/enterprise and added Google Antigravity as the
+  current Google CLI preset.
+
 ## [2.3.1] - 2026-12-15
 
 ### Fixed

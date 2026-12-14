@@ -127,3 +127,13 @@ def test_strings_expose_only_v2_policy_configuration_contract() -> None:
         }
     )
     assert data["config_categories"]["policy"] == "Permissions & confirmations"
+
+
+def test_setup_client_options_cover_all_catalogue_clients() -> None:
+    """Every Connect Wizard client has a translated setup-flow option label."""
+    from provider.connect.clients import CLIENTS  # noqa: PLC0415
+
+    data = _load_strings()
+    options = data["config_entries"]["setup_target_client"]["options"]
+    for spec in CLIENTS:
+        assert spec.id in options, f"missing setup option label for {spec.id!r}"

@@ -66,7 +66,7 @@ HTML: str = """<!doctype html>
   pre.code { background: var(--code-bg); color: var(--text); padding: 14px;
     border-radius: 6px; border: 1px solid var(--border); overflow-x: auto;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
-    white-space: pre; }
+    white-space: pre; max-height: 420px; overflow-y: auto; }
   .clients { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     gap: 8px; margin: 12px 0; }
   .client-tab { background: var(--code-bg); border: 1px solid var(--border);
@@ -300,19 +300,16 @@ HTML: str = """<!doctype html>
     const container = $("clients");
     container.innerHTML = "";
     const query = ($("client-search") && $("client-search").value || "").trim().toLowerCase();
-    const groups = [
-      ["Popular", ["claude-code", "cursor", "codex-cli", "vscode"]],
-      ["Editors & IDEs", ["windsurf", "cline", "roo-code", "zed"]],
-      ["CLI & agents", ["opencode", "github-copilot-cli", "gemini-cli", "openhands", "hermes", "openclaw"]],
-    ];
-    const known = new Set(groups.flatMap((entry) => entry[1]));
-    const rest = state.info.clients.map((c) => c.id).filter((id) => !known.has(id));
-    if (rest.length) groups.push(["Custom", rest]);
-    const byId = Object.fromEntries(state.info.clients.map((c) => [c.id, c]));
+    const groupMap = new Map();
+    state.info.clients.forEach((c) => {
+      const title = c.group || "Other";
+      if (!groupMap.has(title)) groupMap.set(title, []);
+      groupMap.get(title).push(c);
+    });
     let shown = 0;
-    groups.forEach(([title, ids]) => {
-      const visible = ids.map((id) => byId[id]).filter((c) =>
-        c && (!query || (c.label + " " + c.id).toLowerCase().includes(query)));
+    groupMap.forEach((clients, title) => {
+      const visible = clients.filter((c) =>
+        !query || (c.label + " " + c.id + " " + title).toLowerCase().includes(query));
       if (!visible.length) return;
       const heading = document.createElement("div");
       heading.className = "client-group-label";
@@ -454,8 +451,14 @@ HTML: str = """<!doctype html>
   function securityNotes(method, notes) {
     const messages = [];
     if (notes) messages.push(notes);
+    if (method.kind === "prompt") {
+      messages.push("This prompt contains a long-lived token. Paste it only into an agent you trust and never save it in shared logs or repositories.");
+    }
+    if (method.id === "custom-connector" && !(urlOf(state.urlMode) || "").startsWith("https://")) {
+      messages.push("Warning: Claude custom connectors require a publicly reachable HTTPS URL on port 443; localhost, Loopback, and LAN URLs will not work.");
+    }
     const projectScoped = /project|workspace|repo/i.test(method.id || "") ||
-      /\\.mcp\\.json|\\.cursor|\\.vscode|\\.claude|codex/i.test(method.config_path_hint || "");
+      /\\.mcp\\.json|\\.cursor|\\.vscode|\\.claude|\\.devin|\\.kilo|codex/i.test(method.config_path_hint || "");
     if (projectScoped) {
       messages.push("Warning: this project config stores a long-lived token in plain text. Do not commit it; prefer a user-level config or an environment variable where supported.");
     } else if (method.action === "download") {
