@@ -81,6 +81,23 @@ def _detect_external_base_url(mass: MusicAssistant, current_user: Any) -> str | 
     return candidates[0] if candidates else None
 
 
+def _current_external_base_url(mass: MusicAssistant) -> str | None:
+    """Detect the active user's external base URL, or None outside a user request."""
+    try:
+        from music_assistant.controllers.webserver.helpers.auth_middleware import (  # noqa: PLC0415
+            get_current_user,
+        )
+
+        current_user = get_current_user()
+    # ma-allow: MA002 optional request context unavailable outside a user action
+    except Exception:  # noqa: BLE001 - optional request context lookup
+        LOGGER.debug("Connect Wizard: current user lookup failed", exc_info=True)
+        return None
+    if current_user is None:
+        return None
+    return _detect_external_base_url(mass, current_user)
+
+
 def _client_external_base_url(client: Any) -> str | None:
     """Derive one client's public base URL from its request or stored value."""
     request = getattr(client, "request", None)

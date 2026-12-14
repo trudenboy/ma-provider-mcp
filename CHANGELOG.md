@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.3.0] - 2026-12-15
 
+### Added
+- Provider settings now show runtime status, active MCP token count and the
+  selected default policy, explain each capability with a human-readable label
+  and description, describe policy profiles, and offer bulk actions to reset
+  custom capability modes or token overrides.
+- Open Connect Wizard in provider settings opens the ingress-aware Provider Page
+  when Music Assistant supports Provider Pages, falling back to the legacy
+  wizard otherwise.
+
 ### Changed
 - Updated the pinned FastMCP dependency to 4.2.9.
+- Marked disabling authentication as destructive and hid the unsupported
+  audience-enforcement option until Music Assistant can issue bound tokens.
 
 ## [2.2.12] - 2026-12-14
 
