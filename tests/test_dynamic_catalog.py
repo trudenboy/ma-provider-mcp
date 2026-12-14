@@ -70,6 +70,28 @@ class _TestDynamicAPIAdapter(DynamicAPIAdapter):  # type: ignore[misc, unused-ig
 
     _test_allowed_capabilities_provider: Callable[[], set[str]]
 
+    async def call(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        *,
+        response_mode: str,
+        fields: list[str] | None,
+        max_items: int | None,
+        ctx: Context,
+    ) -> dict[str, Any]:
+        """Keep ordinary catalog tests typed as envelope-only calls."""
+        result = await super().call(
+            name,
+            arguments,
+            response_mode=response_mode,
+            fields=fields,
+            max_items=max_items,
+            ctx=ctx,
+        )
+        assert isinstance(result, dict)
+        return result
+
 
 @dataclass
 class _FakeAdapter:

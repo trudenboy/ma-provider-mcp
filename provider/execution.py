@@ -15,7 +15,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from fastmcp.exceptions import McpError, ToolError
-from mcp.types import INVALID_REQUEST, METHOD_NOT_FOUND
+from mcp.types import (
+    INVALID_REQUEST,
+    METHOD_NOT_FOUND,
+    ElicitRequest,
+    ElicitRequestFormParams,
+    InputRequiredResult,
+)
 from music_assistant_models.auth import AuthProviderType, Scope
 from music_assistant_models.errors import (
     AuthenticationRequired,
@@ -94,6 +100,12 @@ _FULL_STRING = 8_192
 # start up
 _CALL_TIMEOUT_SECONDS = MAX_POWER_ON_WAIT + 60
 CATALOG_REVISION = 2
+_CONFIRMATION_REQUEST_KEY = "confirmation"
+_CONFIRMATION_SCHEMA = {
+    "type": "object",
+    "properties": {"value": {"title": "Value", "type": "boolean"}},
+    "required": ["value"],
+}
 
 __all__ = [
     "CatalogFingerprint",
@@ -125,6 +137,12 @@ def _public_tool_error(exc: ToolError) -> ToolError:
     lowered = message.casefold()
     if "authentication" in lowered:
         return tool_failure(ToolFailureCode.AUTHENTICATION_REQUIRED, "Authentication is required")
+    if "impersonation requires confirmation" in lowered:
+        return tool_failure(
+            ToolFailureCode.CONFIRMATION_REQUIRED,
+            "Impersonation of another user requires confirmation; use an "
+            "elicitation-capable client",
+        )
     if "requires confirmation" in lowered or "require confirmation" in lowered:
         capability_match = re.search(r"Capability '([^']+)'", message)
         supported = {str(capability) for capability in Capability}
@@ -309,7 +327,7 @@ class DynamicAPIAdapter:
         fields: list[str] | None,
         max_items: int | None,
         ctx: Context,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | InputRequiredResult:
         """Strictly parse, execute and bound one visible MA API command."""
         started = time.perf_counter()
         try:
@@ -340,7 +358,7 @@ class DynamicAPIAdapter:
         fields: list[str] | None,
         max_items: int | None,
         ctx: Context,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | InputRequiredResult:
         """Run the internal authorization pipeline before public error mapping."""
         if response_mode not in {"compact", "full"}:
             raise tool_failure(
@@ -396,6 +414,8 @@ class DynamicAPIAdapter:
             ctx,
             impersonating=impersonating,
         )
+        if isinstance(confirmation_evidence, InputRequiredResult):
+            return confirmation_evidence
         invocation = await self._reauthorize(
             initial_invocation,
             parsed,
@@ -405,11 +425,14 @@ class DynamicAPIAdapter:
         if not self._confirmation_evidence(invocation, impersonating=impersonating).issubset(
             confirmation_evidence
         ):
-            confirmation_evidence |= await self._confirm(
+            additional_evidence = await self._confirm(
                 invocation,
                 ctx,
                 impersonating=impersonating,
             )
+            if isinstance(additional_evidence, InputRequiredResult):
+                return additional_evidence
+            confirmation_evidence |= additional_evidence
             invocation = await self._reauthorize(
                 invocation,
                 parsed,
@@ -856,13 +879,23 @@ class DynamicAPIAdapter:
         ctx: Context,
         *,
         impersonating: bool = False,
-    ) -> frozenset[str]:
+    ) -> frozenset[str] | InputRequiredResult:
         """Confirm each invocation whose effective request policy requires it."""
         evidence = self._confirmation_evidence(invocation, impersonating=impersonating)
         if not evidence:
             return frozenset()
         capability = self._confirmation_capability(invocation)
         prompt = _confirmation_prompt(invocation.entry.name, evidence)
+        if self._uses_input_required(ctx):
+            return await self._confirm_with_input_required(
+                invocation,
+                ctx,
+                prompt=prompt,
+                evidence=evidence,
+                capability=capability,
+                impersonating=impersonating,
+                requested_audited=False,
+            )
         self._audit_invocation(
             invocation,
             "confirmation.requested",
@@ -870,7 +903,7 @@ class DynamicAPIAdapter:
             impersonating=impersonating,
         )
         try:
-            await self._confirm_capability(ctx, prompt, capability)
+            await self._confirm_capability(ctx, prompt, capability, evidence)
         except NotImplementedError:
             self._audit_invocation(
                 invocation,
@@ -880,6 +913,16 @@ class DynamicAPIAdapter:
             )
             raise
         except ToolError as exc:
+            if self._is_modern_elicit_error(exc):
+                return await self._confirm_with_input_required(
+                    invocation,
+                    ctx,
+                    prompt=prompt,
+                    evidence=evidence,
+                    capability=capability,
+                    impersonating=impersonating,
+                    requested_audited=True,
+                )
             outcome = (
                 "confirmation.declined"
                 if str(exc) == "Operation cancelled by user"
@@ -899,6 +942,132 @@ class DynamicAPIAdapter:
             impersonating=impersonating,
         )
         return evidence
+
+    @staticmethod
+    def _uses_input_required(ctx: Any) -> bool:
+        """Return whether the request negotiated the 2026-07-28 multi-round channel."""
+        probe = getattr(ctx, "_is_modern_protocol", None)
+        if not callable(probe):
+            return False
+        try:
+            return probe() is True
+        # ma-allow: MA002 protocol probe failure falls back to legacy elicitation
+        except Exception:  # noqa: BLE001 - probe failure falls back to legacy elicitation
+            return False
+
+    @staticmethod
+    def _is_modern_elicit_error(exc: ToolError) -> bool:
+        """Recognize FastMCP's refusal to use server-initiated elicitation on 2026-07-28."""
+        message = str(exc)
+        return "2026-07-28" in message or "server-initiated requests is unavailable" in message
+
+    @staticmethod
+    def _input_confirmation_accepted(response: Any) -> bool:
+        """Read one guard-channel elicitation answer."""
+        if isinstance(response, Mapping):
+            action = response.get("action")
+            content = response.get("content")
+        else:
+            action = getattr(response, "action", None)
+            content = getattr(response, "content", None)
+        if action != "accept":
+            return False
+        if isinstance(content, Mapping):
+            return bool(content.get("value"))
+        if hasattr(response, "data"):
+            return bool(getattr(response, "data", False))
+        return False
+
+    def _confirmation_state(
+        self,
+        invocation: AuthorizedInvocation,
+        *,
+        evidence: frozenset[str],
+        prompt: str,
+        impersonating: bool,
+    ) -> str:
+        """Bind one guard-channel confirmation to this command, caller and arguments."""
+        caller_id = ""
+        if invocation.auth is not None:
+            caller_id = str(getattr(invocation.auth[1], "user_id", "") or "")
+        arguments_digest = hashlib.sha256(
+            json.dumps(
+                invocation.arguments,
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ).encode()
+        ).hexdigest()
+        return json.dumps(
+            {
+                "v": 1,
+                "command": invocation.entry.command,
+                "evidence": sorted(evidence),
+                "impersonating": impersonating,
+                "prompt": prompt,
+                "caller": caller_id,
+                "arguments": arguments_digest,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    async def _confirm_with_input_required(
+        self,
+        invocation: AuthorizedInvocation,
+        ctx: Any,
+        *,
+        prompt: str,
+        evidence: frozenset[str],
+        capability: str,
+        impersonating: bool,
+        requested_audited: bool,
+    ) -> frozenset[str] | InputRequiredResult:
+        """Ask for confirmation through the stateless 2026-07-28 guard channel."""
+        expected_state = self._confirmation_state(
+            invocation,
+            evidence=evidence,
+            prompt=prompt,
+            impersonating=impersonating,
+        )
+        responses = getattr(ctx, "input_responses", None)
+        request_state = getattr(ctx, "request_state", None)
+        if isinstance(responses, Mapping) and request_state == expected_state:
+            response = responses.get(_CONFIRMATION_REQUEST_KEY)
+            if response is not None:
+                if self._input_confirmation_accepted(response):
+                    self._audit_invocation(
+                        invocation,
+                        "confirmation.accepted",
+                        capability=capability,
+                        impersonating=impersonating,
+                    )
+                    return evidence
+                self._audit_invocation(
+                    invocation,
+                    "confirmation.declined",
+                    capability=capability,
+                    impersonating=impersonating,
+                )
+                raise ToolError("Operation cancelled by user")
+        if not requested_audited:
+            self._audit_invocation(
+                invocation,
+                "confirmation.requested",
+                capability=capability,
+                impersonating=impersonating,
+            )
+        return InputRequiredResult(
+            input_requests={
+                _CONFIRMATION_REQUEST_KEY: ElicitRequest(
+                    params=ElicitRequestFormParams(
+                        message=prompt,
+                        requested_schema=_CONFIRMATION_SCHEMA,
+                    )
+                )
+            },
+            request_state=expected_state,
+        )
 
     async def _execute(
         self,
@@ -1465,28 +1634,32 @@ class DynamicAPIAdapter:
         return None
 
     @staticmethod
-    async def _confirm_capability(ctx: Context, prompt: str, capability: str) -> None:
+    async def _confirm_capability(
+        ctx: Context,
+        prompt: str,
+        capability: str,
+        evidence: frozenset[str] = frozenset(),
+    ) -> None:
         """Elicit one non-persistent confirmation with actionable unsupported errors."""
+        unsupported = (
+            "Impersonation requires confirmation; use an elicitation-capable client"
+            if evidence == frozenset({"impersonation"})
+            else f"Capability {capability!r} requires confirmation; set it to Allow or use an "
+            "elicitation-capable client"
+        )
         try:
             result = await ctx.elicit(prompt, response_type=bool)  # type: ignore[arg-type, unused-ignore]
         except NotImplementedError:
-            raise ToolError(
-                f"Capability {capability!r} requires confirmation; set it to Allow or use an "
-                "elicitation-capable client"
-            ) from None
+            raise ToolError(unsupported) from None
         except ToolError as exc:
             # FastMCP refuses server-initiated elicitation on sessionless
             # (2026-07-28) connections and inside background tasks.
-            raise ToolError(
-                f"Capability {capability!r} requires confirmation; set it to Allow or use an "
-                "elicitation-capable client"
-            ) from exc
+            if DynamicAPIAdapter._is_modern_elicit_error(exc):
+                raise
+            raise ToolError(unsupported) from exc
         except McpError as exc:
             if exc.error.code in (INVALID_REQUEST, METHOD_NOT_FOUND):
-                raise ToolError(
-                    f"Capability {capability!r} requires confirmation; set it to Allow or use an "
-                    "elicitation-capable client"
-                ) from exc
+                raise ToolError(unsupported) from exc
             raise
         if getattr(result, "action", None) != "accept" or not getattr(result, "data", None):
             raise ToolError("Operation cancelled by user")

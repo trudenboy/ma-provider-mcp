@@ -126,6 +126,7 @@ async def test_library_item_commands_bind_named_arguments_through_adapter(
         max_items=None,
         ctx=MagicMock(),
     )
+    assert isinstance(result, dict)
     assert result["data"] == []
     assert calls == [{"favorite": True, "limit": 10, "kwargs": {}}]
 
