@@ -296,6 +296,11 @@ class MCPServerRuntime:
                 ),
                 external_base_url=str(self._config.get_value(CONF_CONNECT_EXTERNAL_URL) or "")
                 or None,
+                policy_details_provider=self._default_policy_details,
+                server_status_provider=lambda: {
+                    "running": self._mcp is not None,
+                    "public_url": self.public_url,
+                },
             )
         # ma-allow: MA002 Connect Wizard mount failure must not block MCP startup
         except Exception:  # noqa: BLE001 - Connect Wizard mount failure must not block MCP startup
@@ -306,6 +311,12 @@ class MCPServerRuntime:
             self._mount_path,
             bool(verifier),
         )
+
+    def _default_policy_details(self) -> dict[str, Any]:
+        """Return a UI summary of the default policy for the Connect Wizard."""
+        from .policy import policy_details  # noqa: PLC0415
+
+        return policy_details(self.policy_resolver.resolve(None))
 
     def _register_meta_discovery(self, mcp: Any) -> None:
         """Install the permanent dynamic command discovery layer."""

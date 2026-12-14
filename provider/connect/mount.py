@@ -18,7 +18,9 @@ from .handlers import (
     make_info,
     make_login,
     make_mint_token,
+    make_revoke,
     make_serve_page,
+    make_test,
 )
 
 if TYPE_CHECKING:
@@ -36,6 +38,8 @@ async def mount_connect_wizard(
     trust_forwarded_proto: bool = False,
     identity_binder: Callable[[str, str, str | None], None] | None = None,
     external_base_url: str | None = None,
+    policy_details_provider: Callable[[], dict[str, object]] | None = None,
+    server_status_provider: Callable[[], dict[str, object]] | None = None,
 ) -> Callable[[], None]:
     """
     Register the wizard routes and return a callable that unregisters them.
@@ -52,6 +56,8 @@ async def mount_connect_wizard(
         credential-bearing endpoints work behind a TLS-terminating proxy.
     :param identity_binder: Optional bind(bearer, user_id, token_id) for minted tokens.
     :param external_base_url: Optional explicit public base URL for wizard links.
+    :param policy_details_provider: Optional callable returning default policy details.
+    :param server_status_provider: Optional callable returning MCP server status.
     :return: Callable that, when invoked, unregisters every wizard route.
     """
     allowlist = compute_origin_allowlist(mass, extra_origins_csv)
@@ -63,6 +69,8 @@ async def mount_connect_wizard(
         trust_forwarded_proto=trust_forwarded_proto,
         identity_binder=identity_binder,
         external_base_url=external_base_url,
+        policy_details_provider=policy_details_provider,
+        server_status_provider=server_status_provider,
     )
 
     base = "/" + mount_path.strip("/")
@@ -72,6 +80,8 @@ async def mount_connect_wizard(
         (f"{base}/connect/exchange", "POST"),
         (f"{base}/connect/login", "POST"),
         (f"{base}/connect/token", "POST"),
+        (f"{base}/connect/test", "POST"),
+        (f"{base}/connect/revoke", "POST"),
     ]
     handlers = [
         make_serve_page(ctx),
@@ -79,6 +89,8 @@ async def mount_connect_wizard(
         make_exchange(ctx),
         make_login(ctx),
         make_mint_token(ctx),
+        make_test(ctx),
+        make_revoke(ctx),
     ]
 
     unregister_fns: list[Callable[[], None]] = []
