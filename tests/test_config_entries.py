@@ -45,3 +45,18 @@ def test_info_label_includes_normalized_endpoint(mock_mass: MagicMock) -> None:
         "Create tokens in Profile → Long-lived access tokens."
     )
     assert info.translation_params is None
+
+
+def test_info_label_uses_external_ingress_base_when_supplied(mock_mass: MagicMock) -> None:
+    """Settings show the ingress-aware endpoint URL when one is detected."""
+    entries = build_config_entries(
+        mock_mass,
+        "/mcp/v1",
+        external_base_url="https://ha.example.com/api/hassio_ingress/token123",
+    )
+    info = entries[0]
+
+    assert info.label == (
+        "MCP endpoint: https://ha.example.com/api/hassio_ingress/token123/mcp/v1\n"
+        "Create tokens in Profile → Long-lived access tokens."
+    )

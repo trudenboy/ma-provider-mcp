@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -67,6 +67,7 @@ async def test_handle_page_request_serves_wizard_html() -> None:
     assert b"API_BASE" in body
     assert b'id="signed-in"' in body
     assert b"showSignedIn" in body
+    assert b"wizardUrl" in body
 
 
 async def test_handle_page_request_info_returns_authenticated_user() -> None:
@@ -82,6 +83,85 @@ async def test_handle_page_request_info_returns_authenticated_user() -> None:
     assert data["user"] == {"user_id": "u1", "username": "alice", "role": "user"}
     assert data["mount_path"] == "/mcp/v1"
     assert data["clients"]
+
+
+async def test_handle_page_request_info_uses_ingress_aware_urls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Behind HA ingress the page advertises ingress URLs, not the internal base URL."""
+    provider, _ = _make_provider()
+    user = User(user_id="u1", username="alice", role=UserRole.USER)
+    req = make_mocked_request(
+        "GET",
+        "/provider_page/sess1/info",
+        headers={
+            "X-Forwarded-Host": "ha.example.com",
+            "X-Forwarded-Proto": "https",
+            "X-Ingress-Path": "/api/hassio_ingress/token123",
+        },
+    )
+    monkeypatch.setattr(
+        "provider.connect.handlers._is_request_via_ha_ingress",
+        lambda _request: True,
+    )
+    with user_auth_context(user):
+        resp = await provider.handle_page_request(req, "info")
+    data = json.loads(getattr(resp, "body", b"{}"))
+
+    assert data["mcp_url_advertised"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/mcp/v1"
+    )
+    assert data["wizard_url"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/provider_page/sess1/"
+    )
+
+
+async def test_handle_page_request_info_ignores_forwarded_headers_without_ingress(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spoofed forwarded headers on a direct request do not rewrite the advertised URL."""
+    provider, _ = _make_provider()
+    user = User(user_id="u1", username="alice", role=UserRole.USER)
+    req = make_mocked_request(
+        "GET",
+        "/provider_page/sess1/info",
+        headers={
+            "X-Forwarded-Host": "evil.example",
+            "X-Forwarded-Proto": "https",
+            "X-Ingress-Path": "/api/hassio_ingress/token123",
+        },
+    )
+    monkeypatch.setattr(
+        "provider.connect.handlers._is_request_via_ha_ingress",
+        lambda _request: False,
+    )
+    with user_auth_context(user):
+        resp = await provider.handle_page_request(req, "info")
+    data = json.loads(getattr(resp, "body", b"{}"))
+
+    assert data["mcp_url_advertised"] == "http://ma.local:8095/mcp/v1"
+    assert data["wizard_url"] == "http://ma.local:8095/provider_page/sess1/"
+
+
+async def test_handle_page_request_info_uses_configured_external_url() -> None:
+    """connect_external_url supplies ingress-aware URLs when request headers are absent."""
+    provider, _ = _make_provider()
+    cast("MagicMock", provider.config).get_value.side_effect = lambda key, default=None: {
+        "mount_path": "/mcp/v1",
+        "connect_external_url": "https://ha.example.com/api/hassio_ingress/token123/",
+    }.get(key, default)
+    user = User(user_id="u1", username="alice", role=UserRole.USER)
+    req = make_mocked_request("GET", "/provider_page/sess1/info")
+    with user_auth_context(user):
+        resp = await provider.handle_page_request(req, "info")
+    data = json.loads(getattr(resp, "body", b"{}"))
+
+    assert data["mcp_url_advertised"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/mcp/v1"
+    )
+    assert data["wizard_url"] == (
+        "https://ha.example.com/api/hassio_ingress/token123/provider_page/sess1/"
+    )
 
 
 async def test_handle_page_request_token_mints_for_current_user() -> None:

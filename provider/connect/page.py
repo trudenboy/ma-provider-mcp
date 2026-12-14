@@ -239,6 +239,11 @@ HTML: str = """<!doctype html>
     return (mode === "network") ? state.info.mcp_url_advertised : state.info.mcp_url_loopback;
   }
 
+  function wizardUrl() {
+    if (state.info && state.info.wizard_url) return state.info.wizard_url;
+    return window.location.origin + window.location.pathname;
+  }
+
   function renderClients() {
     const container = $("clients");
     container.innerHTML = "";
@@ -466,8 +471,7 @@ HTML: str = """<!doctype html>
     $("share-btn").addEventListener("click", () => {
       // Copy a clean wizard URL (no bootstrap query) so the user can open it
       // on a different device — useful for mobile QR-less hand-off.
-      const wizardUrl = window.location.origin + window.location.pathname;
-      copyText(wizardUrl).then(() => showMsg(
+      copyText(wizardUrl()).then(() => showMsg(
         "Wizard URL copied — open it on another device to generate configs there.", "good"));
     });
 

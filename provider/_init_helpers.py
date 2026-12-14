@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 LOGGER = logging.getLogger(__name__)
 
@@ -64,15 +65,50 @@ def _detect_external_base_url(mass: MusicAssistant, current_user: Any) -> str | 
         return getattr(user, "user_id", None) or getattr(user, "username", None)
 
     target = _user_id(current_user)
+    candidates: list[str] = []
     for client in clients:
-        client_base = getattr(client, "base_url", None)
-        if not client_base:
-            continue
         client_user = getattr(client, "authenticated_user", None)
         if client_user is None:
             continue
-        if _user_id(client_user) == target:
-            return str(client_base)
+        if _user_id(client_user) != target:
+            continue
+        candidate = _client_external_base_url(client)
+        if candidate:
+            candidates.append(candidate)
+    for candidate in candidates:
+        if "/hassio_ingress/" in candidate:
+            return candidate
+    return candidates[0] if candidates else None
+
+
+def _client_external_base_url(client: Any) -> str | None:
+    """Derive one client's public base URL from its request or stored value."""
+    request = getattr(client, "request", None)
+    if request is not None:
+        headers = getattr(request, "headers", None) or {}
+        forwarded_host = str(headers.get("X-Forwarded-Host") or "").strip()
+        ingress_path = str(headers.get("X-Ingress-Path") or "").strip().rstrip("/")
+        if not forwarded_host and ingress_path:
+            forwarded_host = str(headers.get("Host") or getattr(request, "host", "") or "").strip()
+        if forwarded_host:
+            proto = headers.get("X-Forwarded-Proto") or headers.get("X-Forwarded-Scheme")
+            if not proto:
+                origin = str(headers.get("Origin") or headers.get("Referer") or "")
+                origin_scheme = urlsplit(origin).scheme
+                proto = (
+                    origin_scheme
+                    if origin_scheme in {"http", "https"}
+                    else getattr(request, "scheme", "http")
+                )
+            proto = str(proto).split(",", 1)[0].strip().lower()
+            if proto not in {"http", "https"}:
+                proto = "http"
+            derived = _sanitize_external_base_url(f"{proto}://{forwarded_host}{ingress_path}")
+            if derived:
+                return derived
+    client_base = getattr(client, "base_url", None)
+    if client_base:
+        return _sanitize_external_base_url(str(client_base))
     return None
 
 

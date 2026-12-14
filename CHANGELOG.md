@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.12] - 2026-12-14
+
+### Fixed
+- Connect Wizard links, advertised MCP endpoint URLs, and the provider settings
+  endpoint label now honour Home Assistant ingress forwarding headers
+  (`X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Ingress-Path`) and the
+  configured external URL instead of falling back to the internal MA address.
+- The Provider Page shares its ingress-aware wizard URL and the Open Connect
+  Wizard action derives the public base from the active WebSocket request when
+  the client model has no stored base URL.
+
 ## [2.2.11] - 2026-12-14
 
 ### Added
