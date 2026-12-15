@@ -18,7 +18,7 @@ are long. Paths inside them are upstream paths: map
 |---|---|
 | `references/USAGE_POLICY.md` | anything that fetches, decodes, caches or exposes audio, or calls the service API |
 | `references/DEVELOPMENT.md` | provider structure, `get_stream_details` / `get_audio_stream`, streaming-provider rules, the manifest schema |
-| `references/AI_POLICY.md`, `references/CONTRIBUTING.md` | upstream policy and contribution rules |
+| `references/AI_POLICY.md`, `references/CONTRIBUTING.md` | reference only — applies to contributions made directly to `music-assistant/*` (not binding inside this community-catalog repo) |
 | `references/controllers/<name>.md` | how a core controller works before relying on it (start with `music`, `cache`, `metadata` and `streams`) |
 | `.github/instructions/music-assistant-standards.instructions.md` | the full review precedents, each citing the upstream PR that set it |
 | `.github/instructions/music-assistant-cross-repo.instructions.md` | API commands, shared models (`music-assistant/models`), `API_SCHEMA_VERSION` |
