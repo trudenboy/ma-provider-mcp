@@ -21,7 +21,7 @@ automatically. **Every other agent must read it before changing code.**
 | [`CLAUDE.local.md`](./CLAUDE.local.md) | always: this provider's architecture |
 | [`.github/instructions/music-assistant-standards.instructions.md`](./.github/instructions/music-assistant-standards.instructions.md) | before writing or reviewing non-trivial provider code: about 60 upstream review precedents, each citing the PR that set it |
 | [`.github/instructions/music-assistant-cross-repo.instructions.md`](./.github/instructions/music-assistant-cross-repo.instructions.md) | when a change touches API commands, shared models or `API_SCHEMA_VERSION` |
-| [`.claude/skills/ma-upstream-standards/`](./.claude/skills/ma-upstream-standards/SKILL.md) | on demand: upstream `DEVELOPMENT.md`, Usage Policy, AI Policy and the controller architecture READMEs (players, queues, streams, cache, …) |
+| [`.claude/skills/ma-upstream-standards/`](./.claude/skills/ma-upstream-standards/SKILL.md) | on demand: upstream `DEVELOPMENT.md`, Usage Policy and the controller architecture READMEs (players, queues, streams, cache, …) |
 | [`.claude/skills/ma-review-pr/`](./.claude/skills/ma-review-pr/SKILL.md) | when reviewing a PR |
 | [`.github/copilot-instructions.md`](./.github/copilot-instructions.md) | review standards used by Copilot |
 
@@ -31,43 +31,24 @@ here.
 
 ## AI Policy Alignment
 
-This provider follows two layered AI policies:
+This provider is distributed through the
+[Music Assistant community catalog](https://github.com/music-assistant/community-catalog),
+not inlined into `music-assistant/server`, so upstream's stricter `AI_POLICY.md`
+is not binding here. Work in this repository follows the short rules below (and
+[`AI_POLICY.md`](./AI_POLICY.md)):
 
-- The Open Home Foundation **upstream policy** —
-  [`music-assistant/.github/AI_POLICY.md`](https://github.com/music-assistant/.github/blob/main/AI_POLICY.md)
-  — governs `music-assistant/server`; this provider follows it as its engineering standard even though it is distributed through the community catalog.
-- The **ecosystem policy** —
-  [`trudenboy/ma-provider-tools/AI_POLICY.md`](https://github.com/trudenboy/ma-provider-tools/blob/main/AI_POLICY.md)
-  — governs work inside `trudenboy/ma-provider-*` and the upstream boundary
-  mechanics.
-
-A per-provider summary lives in [`AI_POLICY.md`](./AI_POLICY.md) (rendered
-from `wrappers/AI_POLICY.md.j2`).
-
-Operational rules for AI assistants working in this repo:
-
-1. **A human owns every PR.** The contributor must be able to explain every
-   change in their own words; PRs that look like unreviewed AI output are
-   closed. AI may be change title or description of pr.
-2. **Never open, push to, comment on, or close anything in `music-assistant/*`
-   directly.** This provider is distributed through the community catalog and has no upstream PR workflow; all work happens in this repository.
-3. **Replies to human reviewers are written by humans.** AI may prepare drafts, polish
-   grammar and clarity; This applies only in upstream PRs **not** in our own provider-repo PRs.
-4. **Replies to AI review comments may be AI-drafted.** GitHub Copilot,
-   code-scanning bots, and similar tools post AI output; replying with
-   AI-drafted text is allowed because the conversation is AI ↔ AI. The
-   contributor must still read the AI's reply and apply judgement before
-   posting. **If a human reviewer joins the same thread, rule 3 takes over
-   from that point on** — every reply after that human comment must be
-   human-written.
-5. **AI co-author trailers** (`Co-Authored-By: <agent> ...`) are encouraged
-   in this repo's commits as honest disclosure. Use the identity of the agent
-   that actually did the work — e.g. `Co-Authored-By: Cursor
-   <cursoragent@cursor.com>`, `Co-Authored-By: Claude <model>
-   <noreply@anthropic.com>`, or the line your tool documents. Do **not** copy
-   another tool's example trailer, invent a model string, or duplicate a
-   trailer your environment already injects. Wrong attribution is worse than
-   omitting the trailer. AI co-author trailers are welcome in this repository's commits as honest disclosure.
+1. **AI tools are welcome** for writing code, tests, docs, commit messages, PR
+   titles/descriptions, and triaging review comments in this repository.
+2. **CI and human merge gate** — changes must pass lint, typing, tests, and
+   community-catalog checks, and wait for maintainer approval before merging
+   (auto-merge is reserved for `distribute.yml` wrapper-sync PRs).
+3. **Never touch `music-assistant/*` directly** — this provider is distributed
+   through the community catalog and has no upstream PR workflow; all issues,
+   PRs, and releases happen in this repository.
+4. **AI co-author trailers** (`Co-Authored-By: <agent> ...`) are welcome as
+   honest disclosure using the identity of the agent that actually did the work —
+   do not copy another tool's example trailer, invent a model string, or
+   duplicate a trailer your environment already injects.
 
 ## Upstream vs Ecosystem Conventions
 
@@ -85,7 +66,7 @@ not inlined into `music-assistant/server`; it keeps to upstream's standards.
 | `scripts/setup.sh`, `pytest`, `pre-commit` from the server root | the commands under *Development Commands* |
 | PR titles carry no Conventional Commit prefix | **commits and provider-repo PR titles use Conventional Commits** (`feat:` drives *Feature Specification Discipline*). Upstream PR titles have no prefix |
 | PR bodies follow the upstream template only | provider-repo PRs follow `.github/PULL_REQUEST_TEMPLATE.md`. Only upstream PR bodies follow *Upstream PR Body Format* and `music-assistant-pr-description.instructions.md` |
-| never reply on GitHub without consent | same in `music-assistant/*` (AI Policy rule 2). In this repo, Copilot threads may get AI-drafted replies (rule 4) |
+| never reply on GitHub without consent | applies to `music-assistant/*` only. In this repo, AI-assisted replies and Copilot triage are allowed |
 | PRs target `dev`; backport labels | PRs target `dev`. Releases are automated (see *Pull Request Workflow*); there is no upstream or fork sync. |
 | check `music_assistant/helpers/` first | same: the helpers come from the installed `music-assistant` package, so import them rather than vendoring copies |
 
@@ -219,10 +200,7 @@ All non-trivial changes go through a pull request — never push directly to
    review.
 2. **Copilot triage.** Check the PR for GitHub Copilot review comments. For
    each comment: analyze it, apply a fix when warranted, reply with a short
-   justification, and resolve the thread. Copilot is an AI reviewer, so
-   AI-drafted replies are allowed here (see *AI Policy Alignment*, rule 4).
-   Replies to a **human** reviewer chiming into the same thread must be
-   human-written from that point on.
+   justification, and resolve the thread.
 3. **Changelog (+ maintainer-owned version).** *After* review feedback is
    addressed, add a `CHANGELOG.md` entry following the rules in **Changelog
    Discipline** below — in the same PR. The `VERSION` file is **owned by the
