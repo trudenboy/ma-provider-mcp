@@ -1,0 +1,99 @@
+{
+  "config_entries": {
+    "open_connect": {
+      "label": "Öppna anslutningsguiden",
+      "description": "Guidat installationsflöde för Claude Code, Cursor, OpenCode, VSCode och andra MCP-klienter med statisk token. Skapar en token per klient med etiketten `MCP — <Client>` (kan återkallas under Profil → Långlivade åtkomsttoken) och ger granskade anslutningsmetoder."
+    },
+    "require_auth": {
+      "label": "Kräv autentisering"
+    },
+    "mount_path": {
+      "label": "Monteringssökväg",
+      "description": "HTTP-sökvägsprefix där MCP-servern monteras på MA:s webbserver. Ändra bara om den krockar med en annan rutt."
+    },
+    "enforce_audience": {
+      "label": "Tillämpa tokenmålgrupp (RFC 8707)",
+      "description": "Avvisa bärartoken vars `aud`-anspråk inte stämmer överens med denna MCP-servers kanoniska URI. Detta motverkar OAuth-attacken ”confused deputy”, där ett token som utfärdats för en MA-ändpunkt återanvänds mot en annan. Kräver stöd från Music Assistant uppströms för att skriva in `aud` i JWT:er (pågår) — tills dess kommer aktivering av denna inställning att avvisa alla befintliga token. Lämna avstängd om inte din MA-build utfärdar publikbundna token."
+    },
+    "extra_allowed_origins": {
+      "label": "Ytterligare tillåtna Origin-värden (CSV)",
+      "description": "Kommaseparerad lista med ytterligare `Origin`-huvuden som ska accepteras, till exempel `https://ha.example.com` för Home Assistant-ingress eller ett värdnamn för en omvänd proxy. Som standard accepterar servern endast `localhost`, `127.0.0.1`, värdnamnet i MA:s `base_url` och `publish_ip`. Origin-värden som inte matchar avvisas med 403 för att motverka DNS-återbindning."
+    },
+    "connect_external_url": {
+      "label": "Anslutningsguiden för extern URL (reserv)",
+      "description": "Valfri explicit bas-URL som anslutningsguiden ska öppna (t.ex. `https://ha.example.com/<addon-slug>` för Home Assistant-tilläggets ingress). Används endast när guiden inte kan upptäcka den externa URL:en automatiskt från den aktiva klientanslutningen — ställ in den om din omvända proxy tar bort rubrikerna `X-Forwarded-Host` / `X-Ingress-Path`."
+    },
+    "trust_forwarded_proto": {
+      "label": "Lita på vidarebefordrat protokoll från omvänd proxy",
+      "description": "Behandla förfrågan från anslutningsguiden som HTTPS när en betrodd omvänd proxy rapporterar `X-Forwarded-Proto: https` (eller `X-Forwarded-Scheme: https`), även om förbindelsen från proxyn till MA är vanlig HTTP. Aktivera bara detta när MA ligger bakom en omvänd proxy (nginx, Nginx Proxy Manager, Traefik, Caddy, ...) som avslutar TLS och är konfigurerad att ange detta HTTP-huvud samt ta bort alla klientskickade kopior. Utan det vägrar guiden skapa autentiseringsuppgifter via proxyn eftersom den ser okrypterad HTTP från en värd som inte är en loopback-adress. Låt vara AV om MA är direkt åtkomligt, eftersom en LAN-klient annars kan förfalska HTTP-huvudet."
+    },
+    "debug_event_buffer_capacity": {
+      "label": "Felsökning: händelsebuffertens kapacitet",
+      "description": "Det maximala antalet senaste händelser som sparas så länge det finns minst en policy som kan tolkas och som beviljar eller bekräftar `debug:events`. Äldre händelser tas bort enligt FIFO-principen."
+    },
+    "policy_default": {
+      "label": "Standardpolicy",
+      "options": {
+        "Safe queries": "Säkra frågor",
+        "Home control": "Hemstyrning",
+        "Interactive admin": "Interaktiv administration",
+        "Trusted": "Betrodd",
+        "Custom": "Anpassad, kräver avancerat läge"
+      }
+    },
+    "policy_token": {
+      "options": {
+        "Inherit": "Ärv",
+        "Safe queries": "Säkra frågor",
+        "Home control": "Hemstyrning",
+        "Interactive admin": "Interaktiv administration",
+        "Trusted": "Betrodd",
+        "Custom": "Anpassad, kräver avancerat läge"
+      }
+    },
+    "policy_capability": {
+      "description": "Behörighetsläge för funktionen {0}.",
+      "options": {
+        "deny": "Neka",
+        "allow": "Tillåt",
+        "confirm": "Kräv bekräftelse"
+      }
+    },
+    "policy_manual_token_ids": {
+      "label": "Manuella MCP-token-ID:n",
+      "description": "Valfria token-ID:n för Music Assistant som ska konfigureras när de inte kan upptäckas för den aktuella användaren. Token-ID:n är inte bärarhemligheter."
+    },
+    "policy_token_suffixes": {
+      "label": "Sparade referenser till tokenpolicyer",
+      "description": "Interna, icke återställningsbara referenser som gör policyer per token tillgängliga efter omstart. Bearer-token och token-ID:n lagras aldrig här."
+    },
+    "res_library": {
+      "label": "Exponera library://-resurser",
+      "description": "URI-adresserbara skrivskyddade vyer av artister, album, låtar och spellistor."
+    },
+    "res_player": {
+      "label": "Exponera player://- och queue://-resurser",
+      "description": "URI-adresserbara vyer av spelare och köer."
+    },
+    "res_prompts": {
+      "label": "Exponera färdiga uppmaningar",
+      "description": "Fördefinierade uppmaningar: find_and_play, party_playlist, now_playing_summary."
+    }
+  },
+  "config_categories": {
+    "policy": "Behörigheter och bekräftelser",
+    "mcp_resources": "MCP-resurser",
+    "mcp_config": "Konfiguration"
+  },
+  "setup_flow": {
+    "connect": {
+      "title": "Anslut en MCP-klient"
+    }
+  },
+  "errors": {
+    "connect_wizard_unavailable": "Det gick inte att öppna anslutningsguiden. Kontrollera leverantörsloggarna."
+  },
+  "manifest": {
+    "description": "Den utökade MCP-servern, som underhålls av gemenskapen, med egna tokenprinciper, en anslutningsguide för AI-klienter och hela Music Assistants kommandokatalog."
+  }
+}

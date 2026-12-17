@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-17
+
+### Fixed
+- The settings are translated again in Swedish, Korean and Traditional Chinese, and two more
+  Dutch texts are translated. These translations used to come with the Music Assistant
+  server, which no longer has them.
+
 ## [2.4.0] - 2026-12-15
 
 ### Added
