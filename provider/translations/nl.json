@@ -59,11 +59,13 @@
         "Inherit": "Overnemen",
         "Interactive admin": "Interactieve beheerder",
         "Safe queries": "Veilige opdrachten",
-        "Trusted": "Vertrouwd"
+        "Trusted": "Vertrouwd",
+        "Home control": "Huisbesturing"
       }
     },
     "policy_token_suffixes": {
-      "label": "Opgeslagen tokenbeleidsreferenties"
+      "label": "Opgeslagen tokenbeleidsreferenties",
+      "description": "Interne, niet-omkeerbare verwijzingen die ervoor zorgen dat de beleidsregels per token ook na een herstart beschikbaar blijven. Bearer-tokens en token-ID’s worden hier nooit opgeslagen."
     },
     "require_auth": {
       "description": "Niet-geauthenticeerde MCP-clients weigeren. Sterk aanbevolen: met uitgeschakelde authenticatie kan elke MCP-client in het netwerk de weergave aansturen.",

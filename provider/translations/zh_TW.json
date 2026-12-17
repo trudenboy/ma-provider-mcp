@@ -1,0 +1,99 @@
+{
+  "config_entries": {
+    "open_connect": {
+      "label": "開啟連線精靈",
+      "description": "適用於 Claude Code、Cursor、OpenCode、VSCode 及其他靜態 Token MCP 客戶端的引導式設定。為每個客戶端建立標記為 `MCP — <Client>` 的專屬權杖（可在個人設定檔 → 長期存取權杖中撤銷），並提供經過審核的連線方式。"
+    },
+    "require_auth": {
+      "label": "需要驗證"
+    },
+    "mount_path": {
+      "label": "掛載路徑",
+      "description": "MCP 伺服器掛載於 MA 網頁伺服器上的 HTTP 路徑前綴。僅在與其他路由衝突時才需變更。"
+    },
+    "enforce_audience": {
+      "label": "強制執行權杖受眾 (RFC 8707)",
+      "description": "拒絕 `aud` 聲明與此 MCP 伺服器標準 URI 不符的 Bearer 權杖。可緩解 OAuth 混淆代理人攻擊，即針對某一 MA 端點簽發的權杖被重放至另一端點的情況。此功能需要上游 Music Assistant 支援將 `aud` 寫入 JWT（開發中） — 在此之前啟用將拒絕所有現有權杖。除非您的 MA 版本會簽發受眾綁定的權杖，否則請勿啟用。"
+    },
+    "extra_allowed_origins": {
+      "label": "額外允許的來源（CSV）",
+      "description": "以逗號分隔的額外 `Origin` 標頭列表（例如：`https://ha.example.com` 用於 Home Assistant ingress，或反向代理主機名稱）。預設情況下，伺服器僅接受 `localhost`、`127.0.0.1`、MA 的 `base_url` 主機以及 `publish_ip`。不符合的 Origin 將被拒絕並回傳 403，以防範 DNS 重新綁定攻擊。"
+    },
+    "connect_external_url": {
+      "label": "連線精靈外部網址（備援）",
+      "description": "連線精靈應開啟的可選明確基礎網址（例如，Home Assistant 附加元件 ingress 的 `https://ha.example.com/<addon-slug>`）。僅在精靈無法從目前用戶端連線自動偵測外部網址時使用 — 若您的反向代理移除了 `X-Forwarded-Host` / `X-Ingress-Path` 標頭，請設定此項。"
+    },
+    "trust_forwarded_proto": {
+      "label": "信任反向代理轉發的協議",
+      "description": "當受信任的反向代理回報 `X-Forwarded-Proto: https`（或 `X-Forwarded-Scheme: https`）時，即使代理到 MA 之間的連線為純 HTTP，仍將 Connect Wizard 的請求視為 HTTPS 處理。僅在 MA 位於反向代理（nginx、Nginx Proxy Manager、Traefik、Caddy 等）後方時啟用此選項，該代理需負責終止 TLS，並已設定為傳送此標頭且移除任何由用戶端提供的副本。若未啟用此選項，由於精靈從非迴環主機看到的是明文 HTTP，將拒絕透過代理核發憑證。若 MA 可直接存取，請保持關閉 — 否則區域網路上的任何用戶端都可能偽造此標頭。"
+    },
+    "debug_event_buffer_capacity": {
+      "label": "除錯：事件緩衝區容量",
+      "description": "在至少一個可解析的政策授予或確認 `debug:events` 的情況下，所保留的最近事件數量上限。較舊的事件將依先進先出（FIFO）原則捨棄。"
+    },
+    "policy_default": {
+      "label": "預設原則",
+      "options": {
+        "Safe queries": "安全查詢",
+        "Home control": "家庭控制",
+        "Interactive admin": "互動式管理員",
+        "Trusted": "已信任",
+        "Custom": "自訂（需要進階模式）"
+      }
+    },
+    "policy_token": {
+      "options": {
+        "Inherit": "繼承",
+        "Safe queries": "安全查詢",
+        "Home control": "家庭控制",
+        "Interactive admin": "互動式管理員",
+        "Trusted": "已信任",
+        "Custom": "自訂（需要進階模式）"
+      }
+    },
+    "policy_capability": {
+      "description": "功能 {0} 的權限模式。",
+      "options": {
+        "deny": "拒絕",
+        "allow": "允許",
+        "confirm": "確認"
+      }
+    },
+    "policy_manual_token_ids": {
+      "label": "手動 MCP 權杖 ID",
+      "description": "可選的 Music Assistant 權杖 ID，用於在無法為目前設定使用者自動探索時進行手動設定。權杖 ID 並非持有者密鑰。"
+    },
+    "policy_token_suffixes": {
+      "label": "儲存的權杖原則參考",
+      "description": "內部不可逆引用，用於在重啟後保持每個令牌的策略有效。 Bearer 令牌和令牌 ID 永遠不會儲存在此。"
+    },
+    "res_library": {
+      "label": "關聯 library:// 資源",
+      "description": "藝人、專輯、曲目、播放列表的 URI 可定址唯讀檢視。"
+    },
+    "res_player": {
+      "label": "關聯 player:// 與 queue:// 資源",
+      "description": "播放器與佇列的 URI 可定址檢視。"
+    },
+    "res_prompts": {
+      "label": "公開預設提示詞",
+      "description": "預先定義的提示：find_and_play、party_playlist、now_playing_summary。"
+    }
+  },
+  "config_categories": {
+    "policy": "權限與確認",
+    "mcp_resources": "MCP 資源",
+    "mcp_config": "設定"
+  },
+  "setup_flow": {
+    "connect": {
+      "title": "連接 MCP 客戶端"
+    }
+  },
+  "errors": {
+    "connect_wizard_unavailable": "無法開啟連線精靈；請檢查提供來源記錄。"
+  },
+  "manifest": {
+    "description": "擴充版、由社群維護的 MCP 伺服器，具備專屬的權杖政策、適用於 AI 客戶端的連線精靈，以及完整的 Music Assistant 指令目錄。"
+  }
+}
